@@ -71,7 +71,10 @@ _caps_libc() {
     [[ "$ENVUP_OS" == macos ]] && { printf 'darwin'; return 0; }
 
     # The musl loader is more reliable than BusyBox ldd output.
-    compgen -G '/lib/ld-musl-*.so.1' >/dev/null 2>&1 && { printf 'musl'; return 0; }
+    local loader
+    for loader in /lib/ld-musl-*.so.1; do
+        [[ -e "$loader" ]] && { printf 'musl'; return 0; }
+    done
 
     local v
     v="$(getconf GNU_LIBC_VERSION 2>/dev/null)"          # "glibc 2.32"

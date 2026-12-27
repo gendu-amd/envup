@@ -257,6 +257,17 @@ block_del() {
     created_reclaim "$file"
 }
 
+# Preserve literal paths, including spaces and glob characters. The caller
+# supplies the array to keep filenames intact on Bash 4.0 without compgen.
+_cache_expand() {
+    local IFS=''
+    if [[ -e "$1" || -L "$1" ]]; then expanded=("$1")
+    else
+        # shellcheck disable=SC2206  # pathname expansion is intentional
+        expanded=($1)
+    fi
+}
+
 # Expand declared cache patterns, then validate each resolved destination.
 clean_caches() {
     operation_begin clean || return 1
@@ -267,9 +278,9 @@ clean_caches() {
         mapfile -t paths < <(module_meta "$m" CLEAN_PATHS)
         for p in "${paths[@]}"; do
             [[ -n "$p" ]] || continue
-            if [[ -e "$p" || -L "$p" ]]; then expanded=("$p")
-            else mapfile -t expanded < <(compgen -G "$p"); fi
+            _cache_expand "$p"
             for g in "${expanded[@]+"${expanded[@]}"}"; do
+                [[ -e "$g" || -L "$g" ]] || continue
                 if cache_path_safe "$g"; then got+=("$g")
                 else log_error "[$m] refusing unsafe cache path: $g"; rc=1; fi
             done

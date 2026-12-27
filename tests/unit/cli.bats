@@ -164,6 +164,18 @@ EOF
     [ "$(cat "$HOME/keep")" = mine ]
 }
 
+@test "clean expands quoted patterns on shells without programmable completion" {
+    mk_module cache
+    echo 'CLEAN_PATHS=("$HOME/.cache/a dir/*.tmp" "$HOME/.cache/no-match-*")' > "$ENVUP_HOME/modules/cache/meta.sh"
+    mkdir -p "$HOME/.cache/a dir"
+    touch "$HOME/.cache/a dir/one two.tmp" "$HOME/.cache/a dir/keep"
+    enable -n compgen 2>/dev/null || true
+    run clean_caches cache
+    [ "$status" -eq 0 ]
+    [ ! -e "$HOME/.cache/a dir/one two.tmp" ]
+    [ -e "$HOME/.cache/a dir/keep" ]
+}
+
 @test "clean: refuses HOME, editor data, the cache root and managed source trees" {
     mk_module unsafe
     printf 'CLEAN_PATHS=("$HOME" "$HOME/.cache" "$HOME/.local/share/nvim" "$ENVUP_HOME")\n' \
