@@ -7,6 +7,11 @@ All notable changes to envup are documented here. The project follows
 
 ### 0.2.0 candidate
 
+- Refuse changes from a second active checkout and check configuration
+  destinations before installation or repair. Reject mixed removal scopes.
+- Honor the tool policy environment variable on upgrade. List degraded
+  modules in the doctor summary and share plugin declarations across checks.
+- Support cache cleanup on Bash builds without programmable completion.
 - Add the macos profile with coreutils, GitHub CLI and uv.
 - Keep Git ownership checks enabled and avoid creating example commit identities.
   Review the [upgrade checklist](docs/guide.md#upgrade-checklist) for existing installations.

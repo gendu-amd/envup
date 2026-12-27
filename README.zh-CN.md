@@ -61,6 +61,15 @@ PR 或 API 时单独运行 `gh auth login`。
 从旧版迁移前请看[升级清单](docs/guide.md#upgrade-checklist)。新版保留私有 Git 配置，
 请自行核对旧版示例姓名和邮箱，并按需单独设置信任的仓库。
 
+## 如何验收
+
+在日常使用的仓库运行 `./envup status` 和 `./envup doctor`。
+`degraded` 表示部分能力缺失，即使命令成功也要看具体模块。
+用 `./envup doctor --authoring` 检查配方。在第二个工作区试用时，
+按[升级清单](docs/guide.md#upgrade-checklist)准备依赖后运行
+`bash tests/integration/offline.sh --nvim`。它使用临时 HOME，
+覆盖重复安装、Git 身份保留、Neovim 基础编辑、断链修复和卸载。
+
 ## 日常入口
 
 | 任务 | 命令或按键 |

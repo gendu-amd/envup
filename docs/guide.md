@@ -6,7 +6,7 @@
 
 ```text
 envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
-envup uninstall [--all] [-n] MODULE...
+envup uninstall [-n] (--all | MODULE...)
 envup upgrade [-p PROFILE] [--ref TAG] [--tools reuse|locked] [-n] [-k]
 envup status [--json]
 envup doctor [--fix] [-n] [--authoring] [--module NAME]
@@ -31,6 +31,10 @@ Run `envup <command> --help` for all options.
   With `--keep-going` it retries installation from the current checkout and
   still reports failure. This policy does not isolate third-party processes
   or a remote Docker daemon from the network.
+- In `uninstall` and `clean`, use either `--all` or module names. Mixing
+  them fails before any removal. Uninstall validates the entire selection
+  first. Use `uninstall --all` for all installed modules. Plain `clean`
+  still considers every module's declared caches.
 - `install --profile X MODULE...` installs the union of the profile and named
   modules. Dependencies are ordered and duplicate modules are removed.
   Missing dependencies, cycles, invalid module metadata, and conflicting link
@@ -53,7 +57,8 @@ Run `envup <command> --help` for all options.
 - `status` probes the current filesystem and binaries instead of trusting the
   install manifest. `doctor --fix` repairs safe, known issues and checks again.
   `status` returning zero means the inspection ran; use its module states to
-  judge readiness. `doctor --module NAME` checks just that module.
+  judge readiness. Doctor lists degraded modules separately. A missing
+  optional component alone still permits exit code 0. `doctor --module NAME` checks just that module.
   Installation also checks final links and declared component health. JSON adds
   `check` with state/detail. Probes have a 15-second budget (`ENVUP_HEALTH_TIMEOUT`);
   without a timeout utility they warn and run without a watchdog.
@@ -86,7 +91,8 @@ Run `envup <command> --help` for all options.
   route is used, and an unavailable/wrong release fails the request. Other
   modules retain their normal providers. This does not pin system packages or
   language tools. `install --tools reuse|locked` uses the same policy;
-  `ENVUP_TOOL_POLICY` supplies its default. Old checkouts lacking this option
+  For both commands, `--tools` overrides `ENVUP_TOOL_POLICY`, which defaults
+  to `reuse`. Old checkouts lacking this option
   reject a locked upgrade request rather than silently reusing tools.
   Release installs warn if the caller's PATH selects another tool; put
   `ENVUP_LOCAL_BIN` first in your shell PATH to use the installed release.
@@ -356,6 +362,7 @@ errors; a failure stops the later language-tool and parser installation steps.
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `ENVUP_TOOL_POLICY` | `reuse` | Default tool selection for install and upgrade. Accepts `reuse` or `locked`. |
 | `ENVUP_DRY_RUN` | `0` | Preview changes without persisting state or operation logs. |
 | `ENVUP_OFFLINE` | `0` | Skip downloads, remote Git operations and package installs. |
 | `ENVUP_GH_MIRROR` | — | Prefix for GitHub release, clone, and raw URLs, including Lazy Git transport and Mason GitHub assets. |
@@ -386,6 +393,14 @@ errors; a failure stops the later language-tool and parser installation steps.
 
 ## Upgrade checklist
 
+Upgrade the checkout already linked to your HOME. While that checkout still
+has its `envup` entry point and installed modules, another checkout sharing
+the same state cannot install, upgrade, uninstall or repair them. Previews
+apply the same checks. Use `./envup doctor --authoring` and the isolated
+`bash tests/integration/offline.sh --nvim` to evaluate a second checkout.
+The latter needs populated submodules, Git, jq, Zsh, tmux and Nvim 0.10+.
+It creates a temporary HOME and tests core editing with plugins disabled.
+
 1. Run `git status --short` in your checkout. Save local edits first, including
    edits made through links in HOME. A source update immediately changes linked
    files. Keep a copy of private overrides and note the current revision.
@@ -399,7 +414,11 @@ errors; a failure stops the later language-tool and parser installation steps.
    tools with e.g. `./envup install -p macos nvim lazygit yazi -n`. Remove
    `-n` only for the operations you want to apply. Use your usual profile
    to keep the same selection.
-4. Run `./envup status` and `./envup doctor`. Review degraded components and
+4. If the old `~/.config/nvim` points to this checkout's Nvim files, run
+   `./envup doctor --module nvim --fix` to migrate to individual links.
+   It preserves `local.lua` and `envup.json`. A foreign directory link
+   stops the operation before other selected modules are relinked.
+5. Run `./envup status` and `./envup doctor`. Review degraded components and
    failed attempts separately. If you need to revert, return to the saved
    revision after preserving new edits and inspect the backups before restoring
    files. Changing revisions does not undo package installs or hook effects.
@@ -429,7 +448,9 @@ Review the backup before restoring it.
 - Missing bundled shell/tmux plugins: `git submodule update --init --recursive`,
   then reinstall the module. Full `doctor --fix` can also fetch missing submodules;
   `--module NAME` restricts module repair and omits repository-wide repair.
-- Moved checkout or broken links: run `envup doctor --fix` from the new location.
+- After moving a checkout, run `./envup doctor --fix -n` from its new
+  location. Review the findings before running `./envup doctor --fix`.
+  If the original checkout still exists, use that checkout instead.
 - Appended managed files: use `envup adopt` before upgrading.
 - Inconsistent Nvim plugins: rerun `envup install nvim` to restore pinned plugins.
   `clean nvim` removes declared caches, preserving plugins and language tools.

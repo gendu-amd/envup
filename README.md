@@ -55,6 +55,14 @@ for changes to Git identity, repository ownership checks and offline installs.
 
 A profile plus named modules installs their union. See the [module list](docs/guide.md#profiles-and-modules).
 
+## Verify a checkout
+
+Use `./envup doctor --authoring` to check the module definitions. To test a
+second checkout without switching your current links, see the
+[isolated smoke test](docs/guide.md#upgrade-checklist). On your active
+checkout, run `./envup status` and `./envup doctor`. Review degraded
+modules even if the command succeeds.
+
 ## Daily use
 
 | Task | Entry |

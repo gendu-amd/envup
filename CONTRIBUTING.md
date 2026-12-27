@@ -63,14 +63,15 @@ service must not fail an otherwise usable editor.
 ## Execution flow
 
 1. `envup` parses options and `lib/caps.sh` resolves platform and tool paths.
-   A mutating CLI command calls `operation_begin` before writes. Upgrade keeps
+   `lib/state.sh` owns per-host state and the operation lock. Upgrade keeps
    the lock while its child reloads the selected checkout.
-2. `lib/module.sh` combines the profile and explicit selection, orders modules
-   and retains dependency edges. `lib/authoring.sh` validates the selected set.
+2. `lib/install.sh` combines profiles and explicit modules. `lib/module.sh`
+   orders them and retains dependency edges. `lib/authoring.sh` checks the
+   selected set before installation.
 3. `lib/engine.sh` runs each eligible module in isolation. Providers reuse or
    install tools, `lib/fs.sh` manages links and backups, and `lib/manifest.sh`
    records the outcome. There is no transaction across the entire profile.
-4. `lib/health.sh` probes the live environment. Status and doctor show these
+4. `lib/health.sh` probes the live environment. `lib/status.sh` and `lib/doctor.sh` show these
    findings alongside the last recorded attempt.
 
 ## Module contract
@@ -123,6 +124,10 @@ Pin GitHub versions in `versions.lock` unless compatibility requires `GH_TAG`.
 
 `meta.sh` must contain data only. Optional `hooks.sh` may define
 `pre_install`, `post_install`, `pre_uninstall`, `post_uninstall`, or `verify`.
+An optional `validate_config` hook checks configuration destinations before
+any selected module starts installation or repair, including in preview. It
+must be read-only and work without the tool installed. Validate again before
+writing if the destination could have changed.
 An optional `prepare_config` hook prepares local configuration before
 `pre_install` and during repair of installed modules. It must be idempotent,
 support dry-run and perform no downloads or tool installation. Module loading
