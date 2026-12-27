@@ -63,7 +63,10 @@ EOF
     local sock="envup-rd-$$-${2:-a}"
     # A session, not just start-server: tmux before 3.0 shuts a server back down
     # the moment it is left with none.
-    tmux -L "$sock" -f "$(TMUX_CONF)" new-session -d 2>/dev/null || return 1
+    tmux -L "$sock-preflight" -f /dev/null new-session -d 2>/dev/null || return 1
+    tmux -L "$sock-preflight" has-session 2>/dev/null || return 1
+    tmux -L "$sock-preflight" kill-server
+    tmux -L "$sock" -f "$(TMUX_CONF)" new-session -d
     tmux -L "$sock" show-option -gqv @resurrect-dir
     tmux -L "$sock" kill-server 2>/dev/null || true
 }

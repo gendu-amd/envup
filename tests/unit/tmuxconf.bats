@@ -48,8 +48,8 @@ EOF
     # 'command not found' printed over the first thing you see in tmux.
     rm -f "$STUB_BIN/infocmp"
     isolate_path
-    run sh -c "$(conf_condition infocmp)"
-    [ "$status" -ne 0 ]
+    run sh -c "$(conf_condition infocmp) || exit 1"
+    [ "$status" -eq 1 ]
     [ -z "$output" ]
 }
 
@@ -164,7 +164,7 @@ EOF
     format="$(sed -n "s/^set -g status-left '\(.*\)'$/\1/p" "$(TMUX_CONF)")"
 
     run tmux -L "$sock" -f /dev/null new-session -d -s envup-status
-    if [ "$status" -ne 0 ]; then
+    if [ "$status" -ne 0 ] || ! tmux -L "$sock" has-session 2>/dev/null; then
         skip "cannot start a tmux server here"
     fi
 

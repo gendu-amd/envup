@@ -18,6 +18,8 @@ teardown() { common_teardown; }
 
 @test "provider_system: declines on a machine with no route to root" {
     PKG_NAMES=(); PKG_DEFAULT="fixture"
+    # Model a root-only manager, independent of Homebrew on the test host.
+    _PKG_ROOT=1; _PKG_INSTALL=(apt-get install -y)
     ENVUP_PRIV=none run provider_system
     [ "$status" -eq "$ENVUP_RC_UNAVAIL" ]
 }

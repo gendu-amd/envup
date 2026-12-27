@@ -59,7 +59,7 @@ CLIP_LUA()  { printf '%s' "$REPO_ROOT/modules/nvim/files/lua/configs/clipboard.l
     # config. A real session also keeps tmux 2.x alive; start-server alone exits
     # immediately on those versions.
     run tmux -L "$sock-preflight" -f /dev/null new-session -d
-    if [ "$status" -ne 0 ]; then
+    if [ "$status" -ne 0 ] || ! tmux -L "$sock-preflight" has-session 2>/dev/null; then
         skip "cannot start a tmux server here"
     fi
     tmux -L "$sock-preflight" kill-server 2>/dev/null || true

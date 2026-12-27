@@ -328,7 +328,8 @@ for arg in "$@"; do
     case "$arg" in --cwd-file=*) printf '%s' "$HOME/target" > "${arg#*=}" ;; esac
 done
 EOF
-    run zrun 'mkdir -p "$HOME/target"; y; print "PWD=$PWD"'
+    # brew shellenv can move a real interactive yazi ahead of the fixture.
+    run zrun 'path_prepend "${HOME:h}/stub-bin"; rehash; mkdir -p "$HOME/target"; y; print "PWD=$PWD"'
     [ "$status" -eq 0 ]
     [[ "$output" == *"PWD=$TEST_TMP/zhome/target"* ]] || { echo "$output"; false; }
 }

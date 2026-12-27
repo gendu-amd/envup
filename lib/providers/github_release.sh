@@ -91,7 +91,7 @@ _ghr_pick() {
             *.sha256|*.sha256sum|*.sha512|*.asc|*.sig|*.minisig|*.pem|*.sbom|*.json|*.txt|*.md) continue ;;
             # System packages belong to the system provider.
             *.deb|*.rpm|*.apk|*.pkg|*.dmg|*.msi|*.exe|*.appimage) continue ;;
-            *source*|*sources*|*.src.*) continue ;;
+            *source*|*.src.*) continue ;;
         esac
         _ghr_tok_match "$base" "${os_tok[@]}"   || continue
         _ghr_tok_match "$base" "${arch_tok[@]}" || continue
@@ -105,9 +105,9 @@ _ghr_pick() {
         # Only count formats we can actually unpack on this machine.
         case "$base" in
             *.tar.gz|*.tgz)      score=$((score + 3)) ;;
-            *.tar.xz)            have xz && score=$((score + 3)) || continue ;;
+            *.tar.xz)            have xz || continue; score=$((score + 3)) ;;
             *.tar.bz2)           score=$((score + 2)) ;;
-            *.zip)               have unzip && score=$((score + 2)) || continue ;;
+            *.zip)               have unzip || continue; score=$((score + 2)) ;;
             *.tar.*|*.7z|*.rar)  continue ;;
             *)                   score=$((score + 2)) ;;   # a bare binary is fine too
         esac
@@ -148,15 +148,15 @@ _ghr_verify_bins() {
         }
         if [[ "$b" == "${VERIFY_BIN:-}" && -n "${VERIFY_MIN_VERSION:-}" ]]; then
             v="$(printf '%s\n' "$out" | head -3 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"
-            [[ -n "$v" ]] && version_ge "$v" "$VERIFY_MIN_VERSION" || {
-                log_error "[$NAME] candidate $b does not meet $VERIFY_MIN_VERSION"; return 1;
-            }
+            if [[ -z "$v" ]] || ! version_ge "$v" "$VERIFY_MIN_VERSION"; then
+                log_error "[$NAME] candidate $b does not meet $VERIFY_MIN_VERSION"; return 1
+            fi
         fi
         if [[ "$b" == "${VERIFY_BIN:-}" && -n "${_ENG_TARGET_VERSION:-}" ]]; then
             v="$(printf '%s\n' "$out" | head -3 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"
-            [[ -n "$v" ]] && version_ge "$v" "$_ENG_TARGET_VERSION" && version_ge "$_ENG_TARGET_VERSION" "$v" || {
-                log_error "[$NAME] candidate $b does not match locked $_ENG_TARGET_VERSION"; return 1;
-            }
+            if [[ -z "$v" ]] || ! version_ge "$v" "$_ENG_TARGET_VERSION" || ! version_ge "$_ENG_TARGET_VERSION" "$v"; then
+                log_error "[$NAME] candidate $b does not match locked $_ENG_TARGET_VERSION"; return 1
+            fi
         fi
     done
 }
@@ -169,6 +169,7 @@ _ghr_activate() (
     while [[ "$1" != -- ]]; do bins+=("$1"); shift; done
     shift
     local src dst i=0 failed=0 interrupted=0
+    # shellcheck disable=SC2329  # invoked by the EXIT trap below
     _ghr_restore() {
         local j target backup
         for (( j=${#targets[@]}-1; j>=0; j-- )); do
@@ -184,7 +185,7 @@ _ghr_activate() (
             log_error "[$NAME] release activation failed; previous entries restored"
         fi
     }
-    trap _ghr_restore EXIT
+    trap '_ghr_restore' EXIT
     # Defer exit until the completed move is recorded for recovery.
     trap 'interrupted=130' INT
     trap 'interrupted=143' TERM
@@ -314,7 +315,8 @@ provider_github_release() {
     log_info "[$NAME] release ${_GHR_TAG:-latest}: $(basename "$asset")"
 
     local tmp; tmp="$(mktemp -d "${TMPDIR:-/tmp}/envup-$NAME.XXXXXX")" || return 1
-    local file="$tmp/$(basename "${asset%%\?*}")" rc=0
+    local file rc=0
+    file="$tmp/$(basename "${asset%%\?*}")"
     if ! net_fetch "$asset" "$file"; then
         rm -rf "$tmp"; log_error "[$NAME] download failed: $asset"; return 1
     fi

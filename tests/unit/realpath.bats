@@ -41,7 +41,8 @@ teardown() { common_teardown; }
     ln -s "$TEST_TMP/b" "$TEST_TMP/a"
     ln -s "$TEST_TMP/a" "$TEST_TMP/b"
     local t0=$SECONDS
-    run _ENVUP_REALPATH_IMPL=shell _realpath "$TEST_TMP/a"
+    _ENVUP_REALPATH_IMPL=shell run _realpath "$TEST_TMP/a"
+    [ "$status" -eq 0 ]
     [ $((SECONDS - t0)) -lt 10 ]
     [ -n "$output" ]
 }

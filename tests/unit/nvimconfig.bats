@@ -186,6 +186,7 @@ EOF
 @test "WSL clip.exe copies through the real Nvim provider and pastes the local register" {
     nvim_runtime_fixture
     unset DISPLAY WAYLAND_DISPLAY
+    isolate_path
     stub_bin clip.exe <<'EOF'
 #!/bin/bash
 cat > "$HOME/copied.txt"
@@ -212,6 +213,7 @@ EOF
 @test "copy-only OSC52 and WSL preserve character, line and block paste semantics" {
     nvim_runtime_fixture
     unset DISPLAY WAYLAND_DISPLAY
+    isolate_path
     cat > "$TEST_TMP/registers.lua" <<'EOF'
 dofile(vim.fn.stdpath "config" .. "/lua/configs/clipboard.lua")
 assert(vim.g.clipboard.name == vim.env.EXPECTED_PROVIDER)
