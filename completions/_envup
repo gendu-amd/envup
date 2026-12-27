@@ -87,12 +87,15 @@ _envup() {
                             '--dry-run[Preview]' '-n[Preview]' \
                             '--help[Show help]' \
                             '1:project directory:_directories'
+                    elif [[ $words[2] == clean ]]; then
+                        _arguments '--dry-run[Preview]' '-n[Preview]' '--help[Show help]' '1:project directory:_directories'
                     else
                         _arguments '--help[Show help]' '1:project directory:_directories'
                     fi
                     ;;
                 doctor)
                     _arguments \
+                        '--dry-run[Inspect only]' '-n[Inspect only]' \
                         '--fix[Repair what can be repaired]' \
                         '--authoring[Check module authoring conventions instead]' \
                         '*--module[Restrict to one module]:module:('"${_modules[*]}"')' \

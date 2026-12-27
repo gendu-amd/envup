@@ -67,10 +67,10 @@ envup_version() {
 
 # ---- install -------------------------------------------------------------
 cmd_install() {
-    local profile="" dry=0; local -a mods=()
+    local profile=""; local -a mods=()
     while (($#)); do case "$1" in
         -p|--profile) profile="${2:-}"; [[ -n "$profile" ]] || { log_error "--profile needs a name"; return 1; }; shift 2 ;;
-        -n|--dry-run) dry=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         --tools) case "${2:-}" in reuse|locked) export ENVUP_TOOL_POLICY="$2";; *) log_error "--tools needs reuse or locked"; return 1;; esac; shift 2 ;;
         -h|--help) cat <<EOF
 Usage: envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
@@ -84,8 +84,7 @@ EOF
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
-    [[ $dry == 1 ]] && export ENVUP_DRY_RUN=1
-    log_init install
+    log_init install || return 1
 
     local -a want=()
     [[ -n "$profile" ]] && { load_profile "$profile" || return 1; want+=("${MODULES[@]}"); }
@@ -144,7 +143,7 @@ EOF
     # Where the links were made from. doctor compares it against where envup is
     # running from, and turns "twenty dangling symlinks" into "the repo moved".
     local state_rc=0
-    if [[ $dry != 1 ]] && ! manifest_set_root "$ENVUP_HOME"; then
+    if ! preview_enabled && ! manifest_set_root "$ENVUP_HOME"; then
         log_error "could not record checkout root"; state_rc=1
     fi
 
@@ -164,16 +163,15 @@ EOF
 
 # ---- uninstall -----------------------------------------------------------
 cmd_uninstall() {
-    local all=0 dry=0; local -a mods=()
+    local all=0; local -a mods=()
     while (($#)); do case "$1" in
         --all) all=1; shift ;;
-        -n|--dry-run) dry=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         -h|--help) echo "Usage: envup uninstall [--all] [-n] MODULE..."; return 0 ;;
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
-    [[ $dry == 1 ]] && export ENVUP_DRY_RUN=1
-    log_init uninstall
+    log_init uninstall || return 1
 
     (( all == 1 )) && mapfile -t mods < <(manifest_list)
     (( ${#mods[@]} )) || { log_error "no modules given (use --all or list names)"; return 1; }
@@ -184,7 +182,7 @@ cmd_uninstall() {
     for m in "${mods[@]}"; do
         module_exists "$m" || { log_warn "no such module: $m"; continue; }
         if run_module_hook "$m" uninstall; then
-            if [[ $dry != 1 ]] && ! manifest_remove "$m"; then fail+=("$m"); fi
+            if ! preview_enabled && ! manifest_remove "$m"; then fail+=("$m"); fi
         else fail+=("$m"); fi
     done
     echo
@@ -194,9 +192,9 @@ cmd_uninstall() {
 
 # ---- upgrade -------------------------------------------------------------
 cmd_upgrade() {
-    local dry=0 keep=0 ref="" policy=reuse; local -a fwd=()
+    local keep=0 ref="" policy=reuse; local -a fwd=()
     while (($#)); do case "$1" in
-        -n|--dry-run) dry=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         -k|--keep-going) keep=1; shift ;;
         -r|--ref) ref="${2:-}"; [[ -n "$ref" ]] || { log_error "--ref needs a tag or branch"; return 1; }; shift 2 ;;
         --tools) policy="${2:-}"; case "$policy" in reuse|locked) ;; *) log_error "--tools needs reuse or locked"; return 1;; esac; shift 2 ;;
@@ -217,12 +215,11 @@ EOF
             return 0 ;;
         *) fwd+=("$1"); shift ;;
     esac; done
-    log_init upgrade
+    log_init upgrade || return 1
 
     # upgrade_source reports its own reason — see lib/upgrade.sh, which knows
     # the failures this repo's design actually produces (a config edited
     # through its symlink, a HEAD left detached by an earlier --ref).
-    [[ $dry == 1 ]] && export ENVUP_DRY_RUN=1
     export ENVUP_TOOL_POLICY="$policy"
     local ok=1
     upgrade_source "$ref" || {
@@ -234,7 +231,7 @@ EOF
     if (( ${#inst[@]} == 0 && ${#fwd[@]} == 0 )); then
         log_info "nothing installed to upgrade"; return $(( 1 - ok ))
     fi
-    [[ $dry == 1 ]] && fwd+=(--dry-run)
+    preview_enabled && fwd+=(--dry-run)
     # Older checkouts must reject an unsupported locked request, not ignore it.
     [[ "$policy" == locked ]] && fwd+=(--tools locked)
 
@@ -365,9 +362,9 @@ cmd_status() {
 
 # ---- clean ---------------------------------------------------------------
 cmd_clean() {
-    local dry=0 all=0 m; local -a tgt=()
+    local all=0 m; local -a tgt=()
     while (($#)); do case "$1" in
-        -n|--dry-run) dry=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         --all) all=1; shift ;;
         -h|--help) echo "Usage: envup clean [-n] [--all | MODULE...]"; return 0 ;;
         --*) m="${1#--}"; module_exists "$m" || { log_error "unknown option: $1"; return 1; }
@@ -383,7 +380,7 @@ cmd_clean() {
     elif (( ${#tgt[@]} == 0 )); then
         mapfile -t tgt < <(modules_available)
     fi
-    log_init clean
+    log_init clean || return 1
 
     local m p g n=0 rc=0
     for m in "${tgt[@]}"; do
@@ -400,7 +397,7 @@ cmd_clean() {
         done
         (( ${#got[@]} )) || continue
         log_step "[$m] cleaning caches"
-        if [[ $dry == 1 ]]; then for g in "${got[@]}"; do log_info "[dry-run] rm -rf $g"; done
+        if preview_enabled; then for g in "${got[@]}"; do log_info "[dry-run] rm -rf $g"; done
         elif rm -rf -- "${got[@]}"; then log_success "[$m] cleared ${#got[@]} path(s)"
         else log_error "[$m] cache removal failed"; rc=1; fi
         n=$((n + 1))

@@ -17,7 +17,12 @@ else
     C_RED='' C_GRN='' C_YEL='' C_BLU='' C_CYN='' C_BLD='' C_NC=''
 fi
 ENVUP_LOG_FILE="${ENVUP_LOG_FILE:-/dev/null}"
-_logf() { ( printf '[%s] [%s] %s\n' "$(date '+%F %T')" "$1" "$2" >>"$ENVUP_LOG_FILE" ) 2>/dev/null || true; }
+# One exported policy reaches the CLI, module subprocesses and nested upgrades.
+preview_enabled() { [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; }
+_logf() {
+    [[ "$ENVUP_LOG_FILE" == /dev/null ]] && return 0
+    preview_enabled && return 0
+    ( printf '[%s] [%s] %s\n' "$(date '+%F %T')" "$1" "$2" >>"$ENVUP_LOG_FILE" ) 2>/dev/null || true; }
 
 # Terminal verbosity gate. ENVUP_LOG_LEVEL in {debug,info,warn,error} (default
 # info) filters what reaches the terminal; the log file always records every
@@ -113,12 +118,13 @@ _envup_state_migrate() {
 
 # One timestamped log file per command (reused if already open).
 log_init() {
+    preview_enabled && return 0
     [[ "${ENVUP_LOG_FILE:-/dev/null}" != /dev/null ]] && return 0
     _envup_state_migrate || {
         log_error "could not initialise per-host state: $ENVUP_STATE_DIR"
         return 1
     }
-    mkdir -p "$ENVUP_LOG_DIR"
+    mkdir -p "$ENVUP_LOG_DIR" || return 1
     ENVUP_LOG_FILE="$ENVUP_LOG_DIR/$1_$(date +%Y%m%d_%H%M%S).log"; export ENVUP_LOG_FILE
     log_info "log: $ENVUP_LOG_FILE"
 }

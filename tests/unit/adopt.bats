@@ -147,3 +147,12 @@ pollute() { printf '\nexport NVM_DIR="$HOME/.nvm"\n[ -s "$NVM_DIR/nvm.sh" ] && .
     # normal, and doctor failing over it would train people to ignore doctor.
     [ "$status" -eq 0 ]
 }
+
+@test "preview adoption via environment preserves tracked and private files" {
+    pollute
+    cp "$ZRC" "$TEST_TMP/before"
+    ENVUP_DRY_RUN=1 run adopt_main
+    [ "$status" -eq 0 ]
+    cmp "$TEST_TMP/before" "$ZRC"
+    [ ! -e "$HOME/.zshrc.local" ]
+}

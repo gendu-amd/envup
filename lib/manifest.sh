@@ -81,6 +81,7 @@ _manifest_lock_acquire() {
 }
 
 _manifest_with_lock() (
+    preview_enabled && exit 0
     _envup_state_migrate || exit 1
     _manifest_lock_acquire || exit 1
     local lock="$ENVUP_MANIFEST.lock"

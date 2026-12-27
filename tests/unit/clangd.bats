@@ -139,3 +139,15 @@ EOF
     [ "$status" -eq 0 ]
     [[ "$output" == *"current-task"* ]]
 }
+
+@test "preview clangd sync and clean leave cache and index intact" {
+    local index="$HOME/.cache/nvim/envup/clangd/index.tsv"
+    ENVUP_DRY_RUN=1 "$REPO_ROOT/envup" clangd sync "$PROJECT"
+    [ ! -e "$index" ]
+    "$REPO_ROOT/envup" clangd sync "$PROJECT"
+    cp "$index" "$TEST_TMP/before"
+    ENVUP_DRY_RUN=1 "$REPO_ROOT/envup" clangd clean "$PROJECT"
+    "$REPO_ROOT/envup" clangd clean "$PROJECT" --dry-run
+    cmp "$index" "$TEST_TMP/before"
+    "$REPO_ROOT/envup" clangd status "$PROJECT"
+}

@@ -54,9 +54,9 @@ _adopt_dest() {
 }
 
 adopt_main() {
-    local dry=0; local -a want=()
+    local -a want=()
     while (($#)); do case "$1" in
-        -n|--dry-run) dry=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         -h|--help) cat <<'EOF'
 Usage: envup adopt [-n] [PATH...]
   Move lines that something appended to a managed file out of the repo and into
@@ -75,7 +75,7 @@ EOF
 
     # Moves content between files and runs `git checkout --`; that belongs in
     # the log alongside install and upgrade.
-    log_init adopt
+    log_init adopt || return 1
 
     local -a rows=(); mapfile -t rows < <(health_drift)
     if (( ${#rows[@]} == 0 )); then
@@ -101,7 +101,7 @@ EOF
         fi
 
         dest="$(_adopt_dest "$path" "$ts")"
-        if (( dry )); then
+        if preview_enabled; then
             log_info "[dry-run] $path: $(printf '%s\n' "$extra" | wc -l | tr -d ' ') line(s) -> $dest, then restore from git"
             n=$((n + 1)); continue
         fi

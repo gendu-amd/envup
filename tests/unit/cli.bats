@@ -624,3 +624,35 @@ _parser_opts() {
     [ -d "$ENVUP_STATE_DIR/logs" ]
     [ ! -d "$HOME/.local/state/envup/logs" ]
 }
+
+@test "preview preserves cache, manifest and logs for flags and environment" {
+    mk_module cache
+    echo 'CLEAN_PATHS=("$HOME/.cache/test")' >> "$ENVUP_HOME/modules/cache/meta.sh"
+    mkdir -p "$HOME/.cache/test"
+    touch "$HOME/.cache/test/marker"
+    manifest_add cache
+    cp "$ENVUP_MANIFEST" "$TEST_TMP/before"
+    for command in clean uninstall; do
+        "$ENVUP_HOME/envup" "$command" cache -n
+        ENVUP_DRY_RUN=1 "$ENVUP_HOME/envup" "$command" cache
+        [ -f "$HOME/.cache/test/marker" ]
+        cmp "$TEST_TMP/before" "$ENVUP_MANIFEST"
+        [ ! -d "$ENVUP_LOG_DIR" ]
+    done
+}
+
+@test "preview doctor never drops orphan records" {
+    manifest_add missing
+    ENVUP_DRY_RUN=1 run "$ENVUP_HOME/envup" doctor --fix
+    manifest_has missing
+    [ ! -d "$ENVUP_LOG_DIR" ]
+}
+
+@test "preview upgrade cannot migrate legacy shared state or create logs" {
+    ENVUP_DRY_RUN=1 run "$ENVUP_HOME/envup" upgrade
+    [ "$status" -eq 0 ]
+    [ ! -e "$ENVUP_STATE_DIR" ]
+    run "$ENVUP_HOME/envup" upgrade -n
+    [ "$status" -eq 0 ]
+    [ ! -e "$ENVUP_STATE_DIR" ]
+}

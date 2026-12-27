@@ -233,12 +233,14 @@ doctor_main() {
     local fix=0 authoring=0; local -a only=()
     while (($#)); do case "$1" in
         --fix)        fix=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         --authoring)  authoring=1; shift ;;
         --module)     [[ -n "${2:-}" ]] || { log_error "--module needs a name"; return 1; }
                       only+=("$2"); shift 2 ;;
         -h|--help) cat <<'EOF'
-Usage: envup doctor [--fix] [--authoring] [--module NAME]
+Usage: envup doctor [--fix] [-n] [--authoring] [--module NAME]
   (default)      health-check this machine: links, tools, manifest, repo
+  -n, --dry-run  inspect without applying repairs or writing logs
   --fix          repair what can be repaired (rebuild links, drop orphans)
   --authoring    validate module authoring conventions in the repo instead
   --module NAME  restrict to one module (repeatable)
@@ -261,7 +263,11 @@ EOF
     # --fix rebuilds links and drops manifest orphans, so this run has to leave
     # the same record every other machine-changing command leaves. A plain
     # health check logs too — a diagnosis is worth keeping next to the repair.
-    log_init doctor
+    if (( fix )) && preview_enabled; then
+        log_info "[dry-run] inspecting only, no repairs will be applied"
+        fix=0
+    fi
+    log_init doctor || return 1
 
     _DOC_ISSUES=0; _DOC_NOTES=0; _DOC_FIX_FAILURES=0
     _doctor_env

@@ -192,11 +192,11 @@ _clangd_index_record() {
 }
 
 _clangd_sync() {
-    local requested="" explicit_db="" target="" dry=0
+    local requested="" explicit_db="" target=""
     while (($#)); do case "$1" in
         --container) requested="${2:-}"; [[ -n "$requested" ]] || { log_error "--container needs a name or ID"; return 1; }; shift 2 ;;
         --database) explicit_db="${2:-}"; [[ -n "$explicit_db" ]] || { log_error "--database needs a path"; return 1; }; shift 2 ;;
-        -n|--dry-run) dry=1; shift ;;
+        -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         -h|--help) cat <<EOF
 Usage: envup clangd sync [--container NAME] [--database FILE] [-n] [PATH]
   Convert a Docker-generated compile database for host-side clangd.
@@ -239,7 +239,7 @@ EOF
     key="$project_name-$(printf '%s' "$root" | cksum | awk '{print $1}')"
     output="$cache_root/$key/compile_commands.json"
 
-    if (( dry )); then
+    if preview_enabled; then
         log_info "[dry-run] translate $database -> $output"
         log_info "[dry-run] Docker environment: $name (${id:0:12})"
         rm -rf "$tmp"
@@ -295,19 +295,30 @@ _clangd_status() {
 
 _clangd_clean() {
     local root record database index tmp line existing cache_root
+    local target=""
+    while (( $# )); do case "$1" in
+        -n|--dry-run) export ENVUP_DRY_RUN=1 ;;
+        -*) log_error "unknown option: $1"; return 1 ;;
+        *) [[ -z "$target" ]] || { log_error "only one project path may be given"; return 1; }; target="$1" ;;
+    esac; shift; done
     log_init clangd-clean || return 1
-    root="$(_clangd_project_root "${1:-$PWD}")" || return 1
+    root="$(_clangd_project_root "${target:-$PWD}")" || return 1
     cache_root="$(_clangd_cache_root)"; index="$cache_root/index.tsv"
     record="$(_clangd_index_record "$root")" || { log_info "no envup clangd cache for $root"; return; }
     IFS=$'\t' read -r _ database _ <<<"$record"
     case "$database" in "$cache_root"/*/compile_commands.json) ;; *) log_error "refusing unexpected cache path: $database"; return 1 ;; esac
-    rm -rf "${database%/*}"
+    local dir="${database%/*}"
+    if [[ "${dir%/*}" != "$cache_root" || "${dir##*/}" == .* || -L "$dir" || -L "$index" ]]; then
+        log_error "refusing unexpected cache directory: $dir"; return 1
+    fi
+    if preview_enabled; then log_info "[dry-run] remove $dir and its index entry"; return 0; fi
+    rm -rf -- "$dir" || return 1
     tmp="$(mktemp "$index.tmp.XXXXXX")" || return 1
     while IFS= read -r line || [[ -n "$line" ]]; do
         existing="${line%%$'\t'*}"
         [[ "$existing" == "$root" ]] || printf '%s\n' "$line"
     done <"$index" >"$tmp"
-    mv -f "$tmp" "$index"
+    mv -f "$tmp" "$index" || return 1
     log_success "removed clangd cache for $root"
 }
 
@@ -316,7 +327,7 @@ clangd_main() {
     case "$action" in
         sync)   _clangd_sync ${1+"$@"} ;;
         status) [[ "${1:-}" == -h || "${1:-}" == --help ]] && { echo "Usage: envup clangd status [PATH]"; return; }; _clangd_status ${1+"$@"} ;;
-        clean)  [[ "${1:-}" == -h || "${1:-}" == --help ]] && { echo "Usage: envup clangd clean [PATH]"; return; }; _clangd_clean ${1+"$@"} ;;
+        clean)  [[ "${1:-}" == -h || "${1:-}" == --help ]] && { echo "Usage: envup clangd clean [-n] [PATH]"; return; }; _clangd_clean ${1+"$@"} ;;
         -h|--help|help) cat <<EOF
 Usage: envup clangd <action> [options]
   sync    Convert a Docker compile database for host-side clangd
