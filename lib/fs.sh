@@ -1,6 +1,17 @@
 #!/bin/bash
 # Portable path identity, backup-before-link, safe unlink, and managed blocks.
 
+# Minimal Fedora and Arch images omit diffutils. Require positive evidence
+# of equal content before removing a generated file or a migrated copy.
+same_file_content() {
+    local left right
+    [[ -f "$1" && -f "$2" ]] || return 1
+    if have cmp; then cmp -s "$1" "$2"; return $?; fi
+    left="$(net_digest "$1" 256)" || return 1
+    right="$(net_digest "$2" 256)" || return 1
+    [[ -n "$left" && "$left" == "$right" ]]
+}
+
 # ---- path resolution -----------------------------------------------------
 # _realpath <path> — cached readlink -f, Python, then pure-shell fallback.
 _realpath() {

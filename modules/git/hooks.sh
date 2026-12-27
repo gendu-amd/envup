@@ -11,7 +11,7 @@ _git_generated_owned() {
         local old; old="$(manifest_root)"
         [[ -n "$old" && ! -f "$old/envup" && "$owner" == "# envup repo: $old" ]] || return 1
     fi
-    cmp -s "$GIT_GENERATED" "$ENVUP_STATE_DIR/git-generated"
+    same_file_content "$GIT_GENERATED" "$ENVUP_STATE_DIR/git-generated"
 }
 
 validate_config() {

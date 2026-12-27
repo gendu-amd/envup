@@ -30,7 +30,7 @@ restore_migration() (
     for file in "$dst"/*; do
         if [[ "$_original" == symlink && ! -L "$file" && -f "$file" &&
               ( "${file##*/}" == local.lua || "${file##*/}" == envup.json ) ]] &&
-           cmp -s "$file" "$target/${file##*/}"; then continue; fi
+           same_file_content "$file" "$target/${file##*/}"; then continue; fi
         log_error "preserve private file before directory restore: $file"; return 1
     done
     for file in "$dst"/*; do rm -f "$file" || return 1; done

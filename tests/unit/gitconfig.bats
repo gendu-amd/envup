@@ -150,6 +150,17 @@ EOF
     [ ! -e "$GENERATED" ]
 }
 
+@test "Git verifies generated content on minimal images without cmp" {
+    _git_write_generated
+    have() { [[ "$1" != cmp ]] && command -v "$1" >/dev/null; }
+    _git_generated_owned
+    ( have() { return 1; }; post_uninstall )
+    [ -f "$GENERATED" ]
+    printf '\n' >> "$GENERATED"
+    post_uninstall
+    [ -f "$GENERATED" ]
+}
+
 @test "Git backs up an existing unrecorded config before generating defaults" {
     printf '[core]\n\tpager = cat\n' > "$GENERATED"
     run _git_write_generated
