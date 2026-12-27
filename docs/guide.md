@@ -24,9 +24,12 @@ Run `envup <command> --help` for all options.
 - `plan` is the same preview as `install -n`. Both inspect local capabilities,
   provider candidates, backup paths and conflicts. Remote versions may still
   be unknown. Install shows this plan and rechecks destinations before writing.
+  A full install may populate empty plugin submodules. The preview shows the
+  conditional links and backups. Offline and config-only runs skip missing sources.
 - `install nvim --tools-only` supplies a runnable editor. It leaves configuration,
   plugins, language tools and shell history alone. The fd and bat modules can
-  add command aliases in the local binary directory.
+  add command aliases in the local binary directory. Tools-only skips vendor
+  installation scripts that may edit startup files.
 - `install -p server --config-only` uses local configuration and available plugin
   links without provisioning tools, fetching submodules or importing history.
   It skips pure tool modules. The two scope flags are mutually exclusive.
@@ -95,6 +98,10 @@ Run `envup <command> --help` for all options.
   A symlink at `~/.gitconfig.envup` is preserved and reported as an error; merge
   custom settings into `~/.gitconfig.local`, then remove just the symlink and retry.
 - `upgrade` updates the checkout and reinstalls modules already in the manifest.
+  A dependency added only to supply an executable gets tool scope. When
+  partial scopes exist, `--ref` requires a revision that understands them.
+  Preview can only check local revisions. Even `--keep-going` cannot bypass
+  an incompatible revision check.
   Add `--profile` to pick up modules newly added to a profile, or `--ref <commit>`
   to pin a revision. Pulls require a fast-forward. Install runs with the selected
   checkout's CLI/libraries; a failed source update reports the actual revision,
@@ -354,8 +361,12 @@ legacy Bash block can be removed without touching surrounding user lines.
 
 Git retains `~/.gitconfig.local` and verifies generated defaults against its
 machine-local copy. Move private edits out of managed files before retrying.
+When a private layer already exists, preserve your current `user.name` and
+`user.email` there before the first takeover. Git reads includes when checking
+identity. A conflict stops installation before the original is replaced.
 If Git is unavailable during config-only installation, envup copies a prior
-regular Git config into the private layer only when that layer is absent.
+regular Git config into the private layer only when that layer is absent. With
+both files present, their contents must match if Git cannot check identity.
 
 To share a machine-specific tmux setting, copy
 `modules/tmux/files/hosts/example.conf.template` to the current hostname and
@@ -377,6 +388,10 @@ its tool scope remains if previously selected. Uninstalled modules stay
 uninstalled. Use the checkout CLI if removing Zsh also removes the PATH link.
 
 Restore returns 1 on conflicts and keeps the affected records for retry.
+Until the module's scope update succeeds, completed targets stay marked in
+the ownership file. Resolve the conflict and repeat `restore` before trying
+to manage those paths again. Uninstall uses the recorded paths even if
+`XDG_CONFIG_HOME` has changed since installation.
 Preserve user replacements, changed generated files or private directory
 contents before retrying. Return missing or damaged backups to their recorded
 locations. Existing v0.2 links can still be maintained, but envup cannot infer
@@ -494,6 +509,10 @@ Review the backup before restoring it.
 - Missing bundled shell/tmux plugins: `git submodule update --init --recursive`,
   then reinstall the module. Full `doctor --fix` can also fetch missing submodules;
   `--module NAME` restricts module repair and omits repository-wide repair.
+- For a config-only Zsh setup, `./envup install zsh` can temporarily remove
+  verified plugin links and recreate them after installing Oh My Zsh. If
+  `~/.oh-my-zsh` contains other files but no framework, review the directory,
+  move it to a fresh backup location and retry. Keep any private plugins.
 - After moving a checkout, run `./envup doctor --fix -n` from its new
   location. Review the findings before running `./envup doctor --fix`.
   If the original checkout still exists, use that checkout instead.
@@ -543,7 +562,7 @@ headers and compilation database; clipboard access requires the actual outer ter
 |---|---|
 | Linux x86_64 server | Isolated-HOME default tools/plugins/languages, clangd navigation and the install/update/removal lifecycle were checked. |
 | macOS ARM64; Ubuntu, Debian 11, Fedora, Arch, Alpine | CI checks Git lifecycle and a runnable pinned zoxide release. |
-| No-root Docker; offline | CI exercises standard no-root and minimal offline configuration respectively. |
+| No-root Docker and offline | Ubuntu tests the default standard install, a user-space release, server success, missing tmux and optional shell degradation. Root also runs the split server install. Offline checks include minimal and a network-disabled lifecycle. |
 | Bash 4.0 / 4.2 | Local 4.0 CLI/offline Git lifecycle and CI 4.2 configuration deployment; not a full tool installation matrix. |
 | WSL2 | Detection/clipboard fixtures; real Windows clipboard use remains unverified. |
 | Shared HOME | Simulated glibc/musl host isolation; real NFS/SMB and cross-CPU sharing remain unverified. |

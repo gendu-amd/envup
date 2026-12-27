@@ -59,7 +59,8 @@ for changes to Git identity, repository ownership checks and offline installs.
 ```
 
 `plan` and `install -n` share the same local preview. Use one scope per
-install. Tools-only leaves configuration, plugins and history alone.
+install. Tools-only leaves configuration, plugins and history alone and
+skips vendor installers that may edit startup files.
 Config-only uses local files and skips tool-only modules. Successful scopes
 accumulate per module. Status, repair and upgrade follow the recorded scope.
 

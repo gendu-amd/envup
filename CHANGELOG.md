@@ -13,6 +13,10 @@ All notable changes to envup are documented here. The project follows
   alone by default. Request a Zsh login explicitly with `--set-shell`.
 - Fail when a required executable cannot be supplied. Report missing optional
   components and missing tools in config-only mode as degraded.
+- Protect private Git identity and startup backups. Check possible plugin
+  takeovers in previews and keep completed restores safe across retries.
+- Skip vendor scripts in tools-only mode and refuse incompatible revision
+  changes when partial installations are recorded.
 
 ## [0.2.0] - 2026-12-27
 
