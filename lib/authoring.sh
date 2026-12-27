@@ -144,7 +144,8 @@ authoring_links_unique() {
             [[ -n "$e" ]] || continue
             src="${e#\?}"; src="${src%%:*}"
             [[ "$src" == /* ]] || src="$ENVUP_HOME/$src"
-            if [[ "$e" == '?'* ]] && ! link_source_ready "$src"; then continue; fi
+            if [[ "$e" == '?'* ]] && ! link_source_ready "$src" &&
+               ! plugin_may_arrive "$src" "${scopes[$m]:-both}"; then continue; fi
             e="${e#\?}"; dst="${e#*:}"
             [[ "$dst" == "$e" || "$dst" != /* ]] && continue # malformed; reported already
             original="$dst"

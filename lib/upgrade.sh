@@ -121,7 +121,6 @@ _upgrade_check_scopes() {
 }
 
 # upgrade_source [ref] — move the checkout forward. 2 blocks even --keep-going.
-# with the reason already reported. Honours ENVUP_DRY_RUN.
 upgrade_source() {
     local ref="${1:-}"
 

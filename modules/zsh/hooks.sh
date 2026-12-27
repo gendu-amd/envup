@@ -1,6 +1,29 @@
 #!/bin/bash
 # Install Oh-My-Zsh/plugins, keep login shell changes opt-in.
 
+# A config-only install can create the framework directory just to hold
+# plugin links. Only clear links that the upcoming link step can recreate.
+_zsh_plugin_tree() (
+    local root="$HOME/.oh-my-zsh" file
+    local -a links=()
+    [[ -d "$root" && ! -L "$root" ]] || return 1
+    shopt -s nullglob dotglob
+    for file in "$root"/* "$root"/custom/* "$root"/custom/{plugins,themes}/*; do
+        case "$file" in
+            "$root/custom"|"$root/custom/plugins"|"$root/custom/themes")
+                [[ -d "$file" && ! -L "$file" ]] || return 1 ;;
+            *)
+                # shellcheck disable=SC2154  # ownership_read sets the record fields
+                ownership_read "$file" && [[ "$_owner" == zsh && "$_kind" == link && -L "$file" ]] &&
+                    ownership_matches "$file" && backup_intact "$file" && link_source_ready "$_proof" || return 1
+                links+=("$file") ;;
+        esac
+    done
+    (( ${#links[@]} )) || return 1
+    [[ "$1" == clear ]] || return 0
+    for file in "${links[@]}"; do unlink_safe "$file" || return 1; done
+)
+
 _zsh_omz() {
     # An empty ~/.oh-my-zsh directory is not a valid installation.
     [[ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]] && return 0
@@ -12,8 +35,10 @@ _zsh_omz() {
         log_warn "offline: Oh My Zsh unavailable, using basic shell settings"
         return 0
     fi
-    if [[ -e "$HOME/.oh-my-zsh" || -L "$HOME/.oh-my-zsh" ]]; then
+    if [[ -e "$HOME/.oh-my-zsh" || -L "$HOME/.oh-my-zsh" ]] && ! _zsh_plugin_tree check; then
         log_warn "preserving existing Oh My Zsh directory without a framework"
+        # shellcheck disable=SC2016  # show the literal commands for later use
+        log_hint 'review first, then: saved=$(mktemp -d "$HOME/omz.XXXXXX") && mv "$HOME/.oh-my-zsh" "$saved/" && ./envup install zsh'
         return 0
     fi
 
@@ -26,6 +51,9 @@ _zsh_omz() {
         log_warn "could not download the Oh-My-Zsh installer — continuing without it"
         log_hint "re-run 'envup install zsh' once the network is back"
         return 0
+    fi
+    if [[ -e "$HOME/.oh-my-zsh" || -L "$HOME/.oh-my-zsh" ]]; then
+        _zsh_plugin_tree clear || { rm -f "$tmp"; return 1; }
     fi
     KEEP_ZSHRC=yes CHSH=no RUNZSH=no net_run_logged "oh-my-zsh installer" -- sh "$tmp" --unattended
     local rc=$?
@@ -72,7 +100,11 @@ SHIM
 }
 
 plan_actions() {
-    if [[ "${scope:-both}" == both ]]; then log_info "prepare Oh My Zsh and plugin submodules"; fi
+    [[ "${scope:-both}" == both ]] || return 0
+    log_info "prepare Oh My Zsh and plugin submodules"
+    if ! offline_requested && _zsh_plugin_tree check; then
+        log_info "temporarily unlink managed plugins to install Oh My Zsh, then relink"
+    fi
 }
 
 post_install() {

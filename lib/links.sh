@@ -3,6 +3,10 @@
 # LINKS entries are "<repo-relative source>:<absolute destination>". A leading
 # '?' marks the source as optional (missing is a warning, not an error) — used
 # for submodule content that may not be checked out.
+plugin_may_arrive() {
+    [[ "$1" == */files/plugins/* && "$2" == both ]] && ! offline_requested
+}
+
 link_source_ready() {
     local src="$1"
     [[ "$src" == /* ]] || src="$ENVUP_HOME/$src"
@@ -38,7 +42,7 @@ _engine_unlinks() {
     if (( ${#recorded[@]} )); then
         for dst in "${recorded[@]}"; do
             ownership_read "$dst" || return 1
-            [[ "$_kind" == link ]] || continue
+            [[ "${_kind:-}" == link ]] || continue
             ownership_matches "$dst" || { ownership_conflict "$dst"; return 1; }
             unlink_safe "$dst" || rc=1
         done

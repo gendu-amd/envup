@@ -393,3 +393,22 @@ EOF
     [[ "$output" == *"mv "*".oh-my-zsh"*"envup install zsh"* ]]
     [ "$(cat "$HOME/.oh-my-zsh/custom/plugins/mine")" = private ]
 }
+
+@test "full Zsh installation can add the framework after local plugin links" {
+    load_module zsh
+    local dst="$HOME/.oh-my-zsh/custom/plugins/fzf-tab"
+    mkdir -p "$ENVUP_HOME/modules/zsh/files/plugins/fzf-tab"
+    touch "$ENVUP_HOME/modules/zsh/files/plugins/fzf-tab/plugin"
+    safe_link modules/zsh/files/plugins/fzf-tab "$dst"
+    unset ENVUP_OFFLINE
+    net_fetch() { echo stub > "$2"; }
+    net_run_logged() {
+        [[ ! -e "$HOME/.oh-my-zsh" ]] || return 1
+        mkdir "$HOME/.oh-my-zsh"
+        touch "$HOME/.oh-my-zsh/oh-my-zsh.sh"
+    }
+    _zsh_omz
+    safe_link modules/zsh/files/plugins/fzf-tab "$dst"
+    [ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]
+    [ -L "$dst" ]
+}

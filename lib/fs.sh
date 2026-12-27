@@ -92,8 +92,14 @@ _link() {
     local src="$1" dst="$2" mode="${3:-required}" bak=""
     [[ "$src" != /* ]] && src="$ENVUP_HOME/$src"
     if ! link_source_ready "$src"; then
-        [[ "$mode" == optional ]] && { log_info "skip optional (not present): $src"; return 0; }
-        log_error "source not found: $src"; log_hint "did you 'git clone --recursive'?"; return 1
+        if [[ "$mode" != optional ]]; then
+            log_error "source not found: $src"; log_hint "did you 'git clone --recursive'?"; return 1
+        fi
+        if preview_enabled && plugin_may_arrive "$src" "${scope:-both}"; then
+            log_info "[dry-run] if submodule becomes available: $src"
+        else
+            log_info "skip optional (not present): $src"; return 0
+        fi
     fi
     if [[ "${_migrating_parent:-}" == "${dst%/*}" ]] && preview_enabled; then
         log_info "[dry-run] link $dst -> $src after directory migration"; return 0
