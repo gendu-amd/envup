@@ -48,8 +48,8 @@ _status_json() {
                 "$(_json_escape "$(health_field "$last" reason)")" \
                 "$(_json_escape "$(health_field "$last" time)")"
         else printf 'null'; fi
-        printf ',"installed_tool":{"path":"%s","source_revision":"%s","release_tag":"%s"}' \
-            "$(_json_escape "${row[5]:-}")" \
+        printf ',"scope":"%s","installed_tool":{"path":"%s","source_revision":"%s","release_tag":"%s"}' \
+            "$(_json_escape "${row[8]:-}")" "$(_json_escape "${row[5]:-}")" \
             "$(_json_escape "${row[6]:-}")" \
             "$(_json_escape "${row[7]:-}")"
         printf ',"check":{"state":"%s","detail":"%s"}}' \
@@ -91,6 +91,7 @@ status_table() {
         printf '  %s%s%s %-8s %s%s%s%s\n' "$col" "$sym" "$C_NC" "$m" \
             "$C_CYN" "$(module_meta "$m" DESCRIPTION)" "$C_NC" \
             "${detail:+  — $detail}"
+        [[ "$state" == absent ]] || printf '    scope: %s\n' "$(health_field "$probe" scope)"
         last="$(manifest_install_get "$m" all)"
         case "$(health_field "$last" state)" in
             failed|running|degraded)

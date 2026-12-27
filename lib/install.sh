@@ -7,6 +7,7 @@ install_prerequisites() {
     local -a missing=()
     local -A seen=()
     for m in "$@"; do
+        [[ "${scopes[$m]:-both}" == both ]] || continue
         fields="$(module_meta "$m" SELF_DEPS)" || return 1
         while IFS= read -r d; do
             [[ -n "$d" && -z "${seen[$d]:-}" ]] || continue
@@ -32,8 +33,22 @@ install_modules() {
     for m in "${want[@]}"; do module_exists "$m" || { log_error "no such module: $m"; log_hint "see 'envup status'"; return 1; }; done
 
     local -a order=()
-    local -A requires=() results=()
+    local -A requires=() results=() scopes=()
     build_install_plan "${want[@]}" || return 1
+    local -a selected=()
+    for m in "${order[@]}"; do
+        scopes[$m]="${requested:-both}"
+        if [[ "${_ENVUP_UPGRADE_OWNER:-}" == "$PPID" ]]; then
+            scopes[$m]="$(manifest_get "$m" scope)"
+            scopes[$m]="${scopes[$m]:-both}"
+        fi
+        if [[ "${scopes[$m]}" == config && -z "$(module_meta "$m" LINKS)" ]]; then
+            log_info "[$m] skipped: no configuration"; continue
+        fi
+        selected+=("$m")
+    done
+    (( ${#selected[@]} )) || return 0
+    order=("${selected[@]}")
     authoring_main "${order[@]}" || return 1
     validate_config_targets "${order[@]}" || return 1
     log_info "install order: ${order[*]}"
@@ -56,7 +71,7 @@ install_modules() {
             _engine_install_failure "$m" dependency "$blocked"
             rc=1
         else
-            run_module_hook "$m" install; rc=$?
+            run_module_hook "$m" install "${scopes[$m]}"; rc=$?
         fi
         results[$m]="$(engine_state_label "$rc")"
         case "${results[$m]}" in
@@ -110,7 +125,8 @@ uninstall_modules() {
         targets+=("$m")
     done
     for m in "${targets[@]}"; do
-        if run_module_hook "$m" uninstall; then
+        local scope; scope="$(manifest_get "$m" scope)"
+        if run_module_hook "$m" uninstall "${scope:-both}"; then
             if ! preview_enabled && ! manifest_remove "$m"; then fail+=("$m"); fi
         else fail+=("$m"); fi
     done

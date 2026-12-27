@@ -48,7 +48,8 @@ _manifest_dump_failure() {
     [ "$(manifest_get fixture release_tag)" = v2.0 ]
     [ "$(manifest_get git version)" = 2.43 ]
     [ -z "$(manifest_get git path)" ]
-    [ "$(head -1 "$ENVUP_MANIFEST")" = '# envup-manifest schema=3' ]
+    [ "$(manifest_get git scope)" = both ]
+    [ "$(head -1 "$ENVUP_MANIFEST")" = '# envup-manifest schema=4' ]
     manifest_record fixture ok preinstalled 2.0 $'/tools\twith\ncontrols' abc123
     [ "$(manifest_get fixture path)" = '/tools with controls' ]
 }

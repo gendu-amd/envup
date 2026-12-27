@@ -19,10 +19,7 @@ _doctor_relink() { ( _engine_load "$1" >/dev/null && _engine_hook prepare_config
 # ---- the environment around envup ----------------------------------------
 _doctor_env() {
     log_step "environment"
-    # caps_net probes the network. doctor is the one command where spending a
-    # few seconds on that is the point — "can this machine reach github" is half
-    # of every install question.
-    caps_net >/dev/null
+    : # No network probes during local diagnostics.
     log_info "$(caps_summary)"
 
     # Every root-free install lands in ENVUP_LOCAL_BIN. If it is not on PATH the
@@ -146,7 +143,7 @@ _doctor_modules() {
             degraded) _doc_note "[$m] $(health_field "$probe" check 3)" ;;
             broken|unknown) _doc_issue "[$m] $(health_field "$probe" check 3)" ;;
         esac
-        if [[ "$m" == git && "$state" == ok ]]; then
+        if [[ "$m" == git && "$state" == ok && "$(health_field "$probe" scope)" != tools ]]; then
             local key value
             for key in name email; do
                 value="$(git config --global --includes --get "user.$key" 2>/dev/null)" || value=""
@@ -176,7 +173,7 @@ _doctor_modules() {
             esac
         done < <(health_records "$probe" link)
 
-        if (( fix )) && manifest_has "$m" && {
+        if (( fix )) && [[ "${scopes[$m]:-both}" != tools ]] && manifest_has "$m" && {
             (( ${#broken[@]} || _DOC_REPO_MOVED )) ||
                 ( _engine_load "$m" >/dev/null 2>&1 && declare -F prepare_config >/dev/null )
         }; then
@@ -231,6 +228,7 @@ _doctor_pass() {
 }
 
 doctor_main() {
+    local -A scopes=()
     local fix=0 authoring=0; local -a only=()
     while (($#)); do case "$1" in
         --fix)        fix=1; shift ;;
@@ -271,6 +269,7 @@ EOF
         else
             mapfile -t targets < <(manifest_list)
         fi
+        for m in "${targets[@]+"${targets[@]}"}"; do scopes[$m]="$(manifest_get "$m" scope)"; done
         validate_config_targets "${targets[@]+"${targets[@]}"}" || return 1
         if preview_enabled; then
             log_info "[dry-run] inspecting only, no repairs will be applied"

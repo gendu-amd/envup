@@ -101,6 +101,7 @@ authoring_module() {
     done
 
     local opt
+    [[ "${scopes[$m]:-both}" == tools ]] && LINKS=()
     for e in ${LINKS[@]+"${LINKS[@]}"}; do
         [[ -n "$e" ]] || continue
         opt=0; [[ "$e" == '?'* ]] && { opt=1; e="${e#\?}"; }
@@ -138,6 +139,7 @@ authoring_links_unique() {
     local -a mods=(${1+"$@"})
     (( ${#mods[@]} )) || mapfile -t mods < <(modules_available)
     for m in "${mods[@]}"; do
+        [[ "${scopes[$m]:-both}" == tools ]] && continue
         while IFS= read -r e; do
             [[ -n "$e" ]] || continue
             src="${e#\?}"; src="${src%%:*}"

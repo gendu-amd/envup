@@ -205,6 +205,7 @@ _engine_hook() {
 validate_config_targets() {
     local m
     for m in ${1+"$@"}; do
+        [[ "${scopes[$m]:-both}" == tools ]] && continue
         module_exists "$m" || continue  # doctor removes orphan records separately
         [[ -f "$ENVUP_HOME/modules/$m/hooks.sh" ]] || continue
         ( _engine_load "$m" && _engine_hook validate_config ) || {
@@ -224,7 +225,7 @@ _engine_record() {
     [[ -n "$VERIFY_BIN" ]] && ver="$(bin_version "$VERIFY_BIN" 2>/dev/null)"
     [[ -n "$VERIFY_BIN" ]] && path="$(bin_path "$VERIFY_BIN" 2>/dev/null)"
     revision="$(git -C "$ENVUP_HOME" rev-parse HEAD 2>/dev/null)" || revision=""
-    manifest_record "$NAME" "$1" "$_ENG_PROVIDER" "$ver" "$path" "$revision" "${_GHR_TAG:-}"
+    manifest_record "$NAME" "$1" "$_ENG_PROVIDER" "$ver" "$path" "$revision" "${_GHR_TAG:-}" "${scope:-both}"
 }
 
 # ---- the two entry points ------------------------------------------------
@@ -239,7 +240,7 @@ _engine_install_failure() {
 }
 
 engine_install() {
-    local mod="$1"
+    local mod="$1" scope="${2:-both}"
     _engine_install_note "$mod" running load "" || return 1
     _engine_load "$mod" || { _engine_install_failure "$mod" load "module could not be loaded"; return 1; }
 
@@ -252,11 +253,16 @@ engine_install() {
     fi
 
     _engine_install_note "$mod" running pre_install "" || return 1
-    _engine_hook prepare_config || { _engine_install_failure "$mod" pre_install "configuration preparation failed"; return 1; }
+    [[ "$scope" == tools ]] || _engine_hook prepare_config || { _engine_install_failure "$mod" pre_install "configuration preparation failed"; return 1; }
     _engine_hook pre_install || { _engine_install_failure "$mod" pre_install "pre_install failed"; return 1; }
 
     _engine_install_note "$mod" running tool "" || return 1
-    _engine_tool; local tool=$?
+    local tool=0
+    if [[ "$scope" != config ]]; then
+        _engine_tool || tool=$?
+    else
+        _ENG_REASON="local configuration only"
+    fi
     (( tool == 1 )) && { _engine_install_failure "$mod" tool "$_ENG_REASON"; return 1; }
     log_info "[$mod] tool: $_ENG_REASON"
     # Remembered separately from `tool`, which a hook may overwrite below: the
@@ -268,7 +274,7 @@ engine_install() {
     # 'degraded' worth having: the machine is left correctly configured, so the
     # moment the binary appears it just works.
     _engine_install_note "$mod" running links "" || return 1
-    _engine_links || { _engine_install_failure "$mod" links "linking failed"; return 1; }
+    [[ "$scope" == tools ]] || _engine_links || { _engine_install_failure "$mod" links "linking failed"; return 1; }
 
     # A hook may return ENVUP_RC_DEGRADED to mean "I did what I could, and the
     # module is usable but incomplete" — nvim with no git to clone plugins with,
@@ -286,14 +292,15 @@ engine_install() {
     if [[ "${ENVUP_DRY_RUN:-0}" != 1 ]]; then
         _engine_install_note "$mod" running check_health "" || return 1
         local probe state
-        probe="$(health_probe "$mod" 1)"
+        probe="$(health_probe "$mod" 1 "$scope")"
         state="$(health_field "$probe" state)"
         case "$state" in
             ok) ;;
             degraded)
-                if (( tool != ENVUP_RC_DEGRADED )) && [[ "$(health_field "$probe" tool)" != ok && "$(health_field "$probe" tool)" != none ]]; then
+                if [[ "$scope" != config ]] && (( tool != ENVUP_RC_DEGRADED )) && [[ "$(health_field "$probe" tool)" != ok && "$(health_field "$probe" tool)" != none ]]; then
                     _engine_install_failure "$mod" check_health "$(health_field "$probe" tool 3)"; return 1
                 fi
+                if [[ "$scope" == config ]]; then _ENG_REASON="$(health_field "$probe" tool 3)"; fi
                 tool="$ENVUP_RC_DEGRADED"
                 [[ "$(health_field "$probe" check)" == degraded ]] &&
                     _ENG_REASON="$(health_field "$probe" check 3)" ;;
@@ -316,8 +323,9 @@ engine_install() {
 }
 
 engine_uninstall() {
-    local mod="$1"
+    local mod="$1" scope="${2:-both}"
     _engine_load "$mod" || return 1
+    if [[ "$scope" == tools ]]; then LINKS=(); fi
     _engine_hook pre_uninstall || { log_error "[$mod] pre_uninstall failed"; return 1; }
     _engine_unlinks || { log_error "[$mod] unlinking failed"; return 1; }
     _engine_hook post_uninstall || { log_error "[$mod] post_uninstall failed"; return 1; }

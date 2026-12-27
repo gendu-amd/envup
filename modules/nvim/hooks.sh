@@ -2,6 +2,7 @@
 # Bootstrap lazy.nvim, restore pinned plugins, and install language tools.
 
 pre_install() {
+    [[ "${scope:-both}" == config ]] && return 0
     case "$ENVUP_LIBC" in
         glibc-*)
             if ! version_ge "${ENVUP_LIBC#glibc-}" "$NVIM_RELEASE_GLIBC_MIN"; then
@@ -111,6 +112,7 @@ _nvim_plugins_enabled() {
 }
 
 post_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     local mode="${ENVUP_NVIM_LAZY:-restore}" rc
     if [[ "$mode" == skip ]]; then
         log_info "ENVUP_NVIM_LAZY=skip — skipping plugins, LSP servers and formatters"
@@ -208,6 +210,7 @@ post_install() {
 }
 
 check_health() {
+    [[ "${scope:-both}" == config ]] && return 0
     [[ "${ENVUP_NVIM_LAZY:-restore}" == skip ]] && return 0
     local p; p="$(bin_path nvim)" || return 1
     # Inspect components without user init; even -u NONE can create a log.

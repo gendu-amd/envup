@@ -54,17 +54,23 @@ envup_version() {
 
 # ---- install -------------------------------------------------------------
 cmd_install() {
-    local profile="" policy="${ENVUP_TOOL_POLICY:-reuse}"; local -a mods=()
+    local profile="" requested=both policy="${ENVUP_TOOL_POLICY:-reuse}"; local -a mods=()
     while (($#)); do case "$1" in
         -p|--profile) profile="${2:-}"; [[ -n "$profile" ]] || { log_error "--profile needs a name"; return 1; }; shift 2 ;;
         -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
+        --tools-only|--config-only)
+            local choice="${1#--}"; choice="${choice%-only}"
+            [[ "$requested" == both || "$requested" == "$choice" ]] || { log_error "choose only one installation scope"; return 1; }
+            requested="$choice"; shift ;;
         --tools) policy="${2:-}"; [[ -n "$policy" ]] || { log_error "--tools needs reuse or locked"; return 1; }; shift 2 ;;
         -h|--help) cat <<EOF
-Usage: envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
+Usage: envup install [-p PROFILE] [-n] [--tools-only | --config-only] [--tools reuse|locked] [MODULE...]
   No args        install the 'standard' profile
   -p PROFILE     install a profile (list profiles with 'envup status')
   MODULE...      install specific modules (unioned with --profile)
   -n, --dry-run  preview without changing anything
+  --tools-only   provide executables only
+  --config-only  deploy local configuration only
   --tools POLICY reuse compatible tools (default), or match GitHub release pins
 EOF
             return 0 ;;

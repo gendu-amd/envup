@@ -32,6 +32,10 @@ module_deps() {
 
 # Build both the ordered plan and its dependency edges for the install loop.
 # Callers supply local arrays order and requires (Bash 4.0 has no nameref).
+# Populated by install and doctor for validation of the selected targets.
+# shellcheck disable=SC2034  # default for standalone authoring checks
+declare -A scopes=()
+
 build_install_plan() {
     local -A seen=()
     _visit() {
@@ -41,7 +45,8 @@ build_install_plan() {
             visiting) log_error "dependency cycle at module: $m"; return 1 ;;
             done) return 0 ;;
         esac
-        deps="$(module_deps "$m")" || { log_error "[$m] cannot load meta.sh"; return 1; }
+        deps=""
+        [[ "${requested:-both}" == config ]] || deps="$(module_deps "$m")" || { log_error "[$m] cannot load meta.sh"; return 1; }
         requires[$m]="$deps"
         seen[$m]=visiting
         while IFS= read -r d; do
@@ -112,7 +117,7 @@ run_module_hook() {
     local t; t=$(timeout_bin)
     if [[ -z "$t" ]]; then
         log_once no_timeout log_warn "no 'timeout' binary — module hooks run without a watchdog (macOS: brew install coreutils)"
-        ( cd "$dir" && "engine_$action" "$mod" )
+        ( cd "$dir" && "engine_$action" "$mod" "${3:-both}" )
         return $?
     fi
 
@@ -123,8 +128,8 @@ run_module_hook() {
     # lookup only if $BASH is somehow unset.
     # shellcheck disable=SC2016  # the positional args expand inside the child bash, not now
     "$t" -k "$ENVUP_NET_KILL_AFTER" "$ENVUP_MODULE_TIMEOUT" \
-        "${BASH:-bash}" -c 'set -uo pipefail; source "$ENVUP_HOME/lib.sh"; cd "$1" || exit 1; "engine_$2" "$3"' \
-        _ "$dir" "$action" "$mod"
+        "${BASH:-bash}" -c 'set -uo pipefail; source "$ENVUP_HOME/lib.sh"; cd "$1" || exit 1; "engine_$2" "$3" "$4"' \
+        _ "$dir" "$action" "$mod" "${3:-both}"
     local rc=$?
     if (( rc == 124 || rc == 137 || rc == 143 )); then
         log_error "[$mod] $action timed out after ${ENVUP_MODULE_TIMEOUT}s and was killed"

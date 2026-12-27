@@ -74,6 +74,7 @@ _git_write_generated() {
 }
 
 pre_install() {
+    [[ "${scope:-both}" == tools ]] && return 0
     # Read identity before ~/.gitconfig is replaced by a managed link.
     _GIT_CARRY_NAME="$(git config --global user.name  2>/dev/null || true)"
     _GIT_CARRY_MAIL="$(git config --global user.email 2>/dev/null || true)"
@@ -81,6 +82,7 @@ pre_install() {
 }
 
 post_install() {
+    [[ "${scope:-both}" == tools ]] && return 0
     _git_write_generated || return 1
 
     local cfg="$HOME/.gitconfig.local"
@@ -119,6 +121,7 @@ EOF
 }
 
 post_uninstall() {
+    [[ "${scope:-both}" == tools ]] && return 0
     if ! _git_generated_owned; then
         log_info "$GIT_GENERATED kept (not unchanged envup output)"
     elif [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then

@@ -61,6 +61,10 @@ _health_probe() (
     local mod="$1"
     _engine_load "$mod" >/dev/null 2>&1 || { printf 'state\tunknown\n'; return 0; }
 
+    local scope="${3:-}"
+    [[ -n "$scope" ]] || scope="$(manifest_get "$mod" scope)"
+    [[ "$scope" == tools ]] && LINKS=()
+    printf 'scope\t%s\n' "$scope"
     local tool=none detail=""
     if [[ -n "$VERIFY_BIN" ]]; then
         if engine_verify; then
@@ -94,8 +98,8 @@ _health_probe() (
     done
 
     local check=none reason="" rc=0 installed=0
-    if [[ "${2:-0}" == 1 ]] || manifest_has "$mod"; then installed=1; fi
-    if (( installed )) && [[ "$tool" == ok || "$tool" == none ]] && declare -F check_health >/dev/null; then
+    if [[ "${2:-0}" == 1 || -n "$scope" ]]; then installed=1; fi
+    if (( installed )) && [[ "$scope" != tools ]] && [[ "$tool" == ok || "$tool" == none ]] && declare -F check_health >/dev/null; then
         reason="$(check_health 2>&1)"; rc=$?
         reason="$(printf '%s' "$reason" | LC_ALL=C tr '[:cntrl:]' ' ')"
         case "$rc" in

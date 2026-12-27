@@ -7,12 +7,13 @@
 # log.sh scopes that directory by hostname so two machines do not overwrite each
 # other's answer.
 #
-# Format (schema 3) — a comment header followed by one tab-separated row per
+# Format (schema 4) — a comment header followed by one tab-separated row per
 # module:
 #
 #     # envup-manifest schema=2
 #     # repo_root=/home/me/envup
 #     zoxide<TAB>ok<TAB>github_release<TAB>0.10.0<TAB>2026-08-15T09:12:03Z
+# Schema 4 adds scope. An older installed row implies both.
 # Schema 3 appends command path, checkout revision, and fetched release tag;
 # the first five columns stay compatible with schema 2 readers.
 #
@@ -34,7 +35,7 @@
 # ============================================
 
 ENVUP_MANIFEST="$ENVUP_STATE_DIR/installed"   # $ENVUP_STATE_DIR: see lib/log.sh
-ENVUP_MANIFEST_SCHEMA=3
+ENVUP_MANIFEST_SCHEMA=4
 
 _manifest_read_file() {
     if [[ -f "$ENVUP_MANIFEST" ]]; then
@@ -112,7 +113,7 @@ manifest_snapshot() {
     local src
     src="$(_manifest_read_file)"
     [[ -n "$src" ]] || return 0
-    awk -F'\t' -v m="$1" '$1 == m { for (i=1; i<=8; i++) print $i; exit }' "$src"
+    awk -F'\t' -v m="$1" '$1 == m { for (i=1; i<=9; i++) print (i==9 && !$i ? "both" : $i); exit }' "$src"
 }
 
 # manifest_get <mod> <state|provider|version|time>
@@ -120,10 +121,10 @@ manifest_get() {
     local col
     case "$2" in
         state) col=2 ;; provider) col=3 ;; version) col=4 ;; time) col=5 ;;
-        path) col=6 ;; source_revision) col=7 ;; release_tag) col=8 ;;
+        path) col=6 ;; source_revision) col=7 ;; release_tag) col=8 ;; scope) col=9 ;;
         *) return 1 ;;
     esac
-    _manifest_rows | awk -F'\t' -v m="$1" -v c="$col" '$1 == m { print $c; exit }'
+    _manifest_rows | awk -F'\t' -v m="$1" -v c="$col" '$1 == m { print (c==9 && !$c ? "both" : $c); exit }'
 }
 
 # Installation attempts are comment records, independent of installed rows.
@@ -174,18 +175,26 @@ manifest_record() {
     local mod="$1" state="${2:-ok}" prov="${3:-}" ver="${4:-}" ts
     local path; path="$(printf '%s' "${5:-}" | LC_ALL=C tr '[:cntrl:]' ' ')"
     ts="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" || ts=""
-    _manifest_with_lock _manifest_record_unlocked "$mod" "$state" "$prov" "$ver" "$ts" "$path" "${6:-}" "${7:-}"
+    _manifest_with_lock _manifest_record_unlocked "$mod" "$state" "$prov" "$ver" "$ts" "$path" "${6:-}" "${7:-}" "${8:-both}"
 }
 
 _manifest_record_unlocked() {
-    local mod="$1" state="$2" prov="$3" ver="$4" ts="$5" path="$6" revision="$7" tag="$8" tmp
+    local mod="$1" state="$2" prov="$3" ver="$4" ts="$5" path="$6" revision="$7" tag="$8" scope="$9" tmp
+    local -a old=()
+    mapfile -t old < <(manifest_snapshot "$mod")
+    if (( ${#old[@]} )); then
+        if [[ "$scope" == config ]]; then
+            prov="${old[2]}"; ver="${old[3]}"; path="${old[5]}"; tag="${old[7]}"
+        fi
+        [[ "$scope" == "${old[8]}" ]] || scope=both
+    fi
     _manifest_ensure_unlocked || return 1
     tmp="$(mktemp "${ENVUP_MANIFEST}.tmp.XXXXXX")" || return 1
     if awk -F'\t' -v m="$mod" -v schema="$ENVUP_MANIFEST_SCHEMA" '$1 != m {
            if ($0 ~ /^# envup-manifest schema=/) print "# envup-manifest schema=" schema
            else print
        }' "$ENVUP_MANIFEST" >"$tmp" &&
-       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$mod" "$state" "$prov" "$ver" "$ts" "$path" "$revision" "$tag" >>"$tmp"; then
+       printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$mod" "$state" "$prov" "$ver" "$ts" "$path" "$revision" "$tag" "$scope" >>"$tmp"; then
         mv -f "$tmp" "$ENVUP_MANIFEST"
     else
         rm -f "$tmp"
