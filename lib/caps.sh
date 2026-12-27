@@ -205,10 +205,16 @@ _caps_reachable() {
         return 1
     fi
 }
+# A failed GitHub probe says nothing about a local package mirror. Only the
+# explicit user policy disables all network-capable installation routes.
+offline_requested() { [[ "${ENVUP_OFFLINE:-0}" == 1 ]]; }
 caps_net() {
-    if [[ -n "${ENVUP_NET:-}" ]]; then printf '%s' "$ENVUP_NET"; return 0; fi
-    if [[ "${ENVUP_OFFLINE:-0}" == 1 ]]; then
+    if offline_requested; then
         ENVUP_NET=offline
+    elif [[ -n "${ENVUP_NET:-}" ]]; then
+        printf '%s' "$ENVUP_NET"; return 0
+    elif preview_enabled; then
+        printf '%s' unprobed; return 0
     elif [[ -n "${ENVUP_GH_MIRROR:-}" ]] && _caps_reachable "${ENVUP_GH_MIRROR%/}/"; then
         # An explicit mirror takes precedence over the direct route.
         ENVUP_NET=mirror

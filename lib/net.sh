@@ -25,6 +25,8 @@ net_run() {
     local budget="$ENVUP_NET_TIMEOUT"
     [[ "$1" == --timeout ]] && { budget="$2"; shift 2; }
     local desc="$1"; shift; [[ "$1" == -- ]] && shift
+    if offline_requested; then log_warn "offline: skipped $desc"; return "$ENVUP_RC_OFFLINE"; fi
+    if preview_enabled; then log_info "[dry-run] $desc"; return 0; fi
     local t; t=$(timeout_bin)
     log_info "$desc (${budget}s timeout)"
     if [[ -n "$t" ]]; then "$t" -k "$ENVUP_NET_KILL_AFTER" "$budget" "$@"; else "$@"; fi
@@ -34,6 +36,7 @@ net_run() {
 # returning the command's exit status. For local (non-network) steps.
 log_run() {
     local desc="$1"; shift; [[ "$1" == -- ]] && shift
+    if preview_enabled; then log_info "[dry-run] $desc"; return 0; fi
     _logf RUN "$desc | $*"
     "$@" >>"${ENVUP_LOG_FILE:-/dev/stderr}" 2>&1
 }
@@ -43,6 +46,8 @@ net_run_logged() {
     local budget="$ENVUP_NET_TIMEOUT_INSTALLER"
     [[ "$1" == --timeout ]] && { budget="$2"; shift 2; }
     local desc="$1"; shift; [[ "$1" == -- ]] && shift
+    if offline_requested; then log_warn "offline: skipped $desc"; return "$ENVUP_RC_OFFLINE"; fi
+    if preview_enabled; then log_info "[dry-run] $desc"; return 0; fi
     local t; t=$(timeout_bin)
     log_info "$desc (${budget}s timeout)"
     if [[ -n "$t" ]]; then "$t" -k "$ENVUP_NET_KILL_AFTER" "$budget" "$@" >>"${ENVUP_LOG_FILE:-/dev/stderr}" 2>&1
@@ -227,8 +232,12 @@ submodule_ensure() {
     if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then
         log_info "[dry-run] git submodule update --init --recursive"; return 0
     fi
-    ( cd "$ENVUP_HOME" && net_run "$mod submodules" -- git submodule update --init --recursive --quiet ) \
-        || log_warn "[$mod] submodule update failed; verifying plugin contents"
+    if offline_requested; then
+        log_info "[$mod] offline: checking locally available plugins"
+    else
+        ( cd "$ENVUP_HOME" && net_run "$mod submodules" -- git submodule update --init --recursive --quiet ) \
+            || log_warn "[$mod] submodule update failed; verifying plugin contents"
+    fi
     local d miss=()
     for d in "$@"; do
         [[ -d "$d" && -n "$(ls -A "$d" 2>/dev/null)" ]] || miss+=("$(basename "$d")")

@@ -260,3 +260,21 @@ push_upstream() {
     [[ "$output" == *"[dry-run]"* ]]
     [ "$(cat "$ENVUP_HOME/modules/zsh/files/.zshrc")" = "# v1" ]
 }
+
+@test "explicit offline blocks remote upgrade and submodule commands but accepts cached plugins" {
+    stub_bin git <<'SH'
+#!/bin/sh
+echo "$*" >> "$HOME/calls"
+exit 0
+SH
+    export ENVUP_OFFLINE=1 ENVUP_NET=direct
+    mkdir "$HOME/plugin"; touch "$HOME/plugin/init"
+    submodule_ensure test "$HOME/plugin"
+    [ ! -e "$HOME/calls" ]
+    run upgrade_source v1
+    [ "$status" -ne 0 ]
+    [[ "$output" == *offline* ]]
+    [ ! -e "$HOME/calls" ]
+    run net_online
+    [ "$status" -ne 0 ]
+}

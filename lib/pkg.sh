@@ -84,6 +84,10 @@ _pkg_updated="${_pkg_updated:-0}"   # inherit "already refreshed" across hook su
 # and is tee'd to the log. Honours ENVUP_DRY_RUN. Lazy `update` on first use.
 pkg_install() {
     [[ $# -eq 0 ]] && return 0
+    if offline_requested; then
+        log_info "offline: skipping system packages: $*"
+        return "$ENVUP_RC_UNAVAIL"
+    fi
 
     # Dry-run reports and returns success even when the install could not
     # actually happen: a preview that fails is no longer a preview. It does say

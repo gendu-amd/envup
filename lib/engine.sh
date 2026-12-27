@@ -111,7 +111,11 @@ _engine_tool() {
     if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then
         # A preview must not install, and must not then judge the machine for
         # not having installed anything. It reports the plan and stops.
-        log_info "[dry-run] would install $VERIFY_BIN via: ${_ENG_ROUTES[*]}${_ENG_TARGET_VERSION:+ (locked $_ENG_TARGET_VERSION)}"
+        if offline_requested; then
+            log_warn "[dry-run] offline: cannot provision $VERIFY_BIN via ${_ENG_ROUTES[*]}"
+        else
+            log_info "[dry-run] would install $VERIFY_BIN via: ${_ENG_ROUTES[*]}${_ENG_TARGET_VERSION:+ (locked $_ENG_TARGET_VERSION)}"
+        fi
         _ENG_REASON="[dry-run] not installed"
         return 0
     fi

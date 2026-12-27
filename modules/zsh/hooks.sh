@@ -8,6 +8,10 @@ _zsh_omz() {
         log_info "[dry-run] would install Oh-My-Zsh"; return 0
     fi
 
+    if offline_requested; then
+        log_warn "offline: Oh My Zsh unavailable, using basic shell settings"
+        return 0
+    fi
     if [[ -d "$HOME/.oh-my-zsh" ]]; then
         # shellcheck disable=SC2088  # literal ~ is display text, not a path to expand
         log_warn "~/.oh-my-zsh exists but has no oh-my-zsh.sh; moving it aside"

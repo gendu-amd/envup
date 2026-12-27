@@ -127,3 +127,10 @@ EOF
     run lib_in_env -u ENVUP_PRIV ENVUP_PRIV=root -- 'pkg_family'
     [ "$output" = debian ]
 }
+
+@test "explicit offline blocks package update and install even when root" {
+    _stub_apt 0
+    run lib_in_env ENVUP_PRIV=root ENVUP_OFFLINE=1 ENVUP_NET=direct -- 'pkg_install fixture'
+    [ "$status" -eq "$ENVUP_RC_UNAVAIL" ]
+    [[ "$output" != *"apt-get install"* && "$output" != *"refreshing"* ]]
+}

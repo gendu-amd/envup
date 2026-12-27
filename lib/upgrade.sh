@@ -117,6 +117,10 @@ upgrade_source() {
         return 0
     fi
 
+    if offline_requested; then
+        log_error "offline: source upgrade requires remote Git access"
+        return 1
+    fi
     _upgrade_git || return 1
     local before; before="$(git -C "$ENVUP_HOME" rev-parse HEAD)" || return 1
 
