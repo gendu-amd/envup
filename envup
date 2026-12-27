@@ -275,6 +275,7 @@ _json_escape() {
 
 _status_json() {
     local first=1 m p desc probe state tool inst n_unlinked n_dangling n_foreign last
+    local -a row=()
     # net is whatever a previous command already probed: status is read-only and
     # must not spend five seconds reaching for github to answer a local question.
     printf '{"platform":"%s","arch":"%s","pkg":"%s","priv":"%s","net":"%s","modules":[' \
@@ -288,14 +289,15 @@ _status_json() {
         read -r n_unlinked n_dangling n_foreign < <(health_link_counts "$probe")
         # An uninstalled module has no link problems, it has no links at all.
         # Reporting nine of them invites a consumer to "repair" nothing.
-        if manifest_has "$m"; then inst=true
+        mapfile -t row < <(manifest_snapshot "$m")
+        if (( ${#row[@]} )); then inst=true
         else inst=false; n_unlinked=0; n_dangling=0; n_foreign=0; fi
         desc="$(_json_escape "$(module_meta "$m" DESCRIPTION)")"
         (( first )) || printf ','; first=0
         printf '{"name":"%s","description":"%s","installed":%s,"state":"%s","tool":"%s","provider":"%s","version":"%s","link_issues":{"unlinked":%s,"dangling":%s,"foreign":%s},"last_install":' \
             "$(_json_escape "$m")" "$desc" "$inst" "$state" "$tool" \
-            "$(_json_escape "$(manifest_get "$m" provider)")" \
-            "$(_json_escape "$(manifest_get "$m" version)")" \
+            "$(_json_escape "${row[2]:-}")" \
+            "$(_json_escape "${row[3]:-}")" \
             "${n_unlinked:-0}" "${n_dangling:-0}" "${n_foreign:-0}"
         last="$(manifest_install_get "$m" all)"
         if [[ -n "$last" ]]; then
@@ -306,9 +308,9 @@ _status_json() {
                 "$(_json_escape "$(health_field "$last" time)")"
         else printf 'null'; fi
         printf ',"installed_tool":{"path":"%s","source_revision":"%s","release_tag":"%s"}' \
-            "$(_json_escape "$(manifest_get "$m" path)")" \
-            "$(_json_escape "$(manifest_get "$m" source_revision)")" \
-            "$(_json_escape "$(manifest_get "$m" release_tag)")"
+            "$(_json_escape "${row[5]:-}")" \
+            "$(_json_escape "${row[6]:-}")" \
+            "$(_json_escape "${row[7]:-}")"
         printf ',"check":{"state":"%s","detail":"%s"}}' \
             "$(_json_escape "$(health_field "$probe" check)")" \
             "$(_json_escape "$(health_field "$probe" check 3)")"

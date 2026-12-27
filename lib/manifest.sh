@@ -106,6 +106,15 @@ _manifest_rows() {
 manifest_list() { _manifest_rows | cut -f1; }
 manifest_has()  { manifest_list | grep -qxF "$1"; }
 
+# JSON needs the whole installed row. Read it once so concurrent updates
+# cannot mix columns. One line per field preserves empty TSV columns.
+manifest_snapshot() {
+    local src
+    src="$(_manifest_read_file)"
+    [[ -n "$src" ]] || return 0
+    awk -F'\t' -v m="$1" '$1 == m { for (i=1; i<=8; i++) print $i; exit }' "$src"
+}
+
 # manifest_get <mod> <state|provider|version|time>
 manifest_get() {
     local col

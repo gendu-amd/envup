@@ -703,3 +703,15 @@ _parser_opts() {
     [ -e "$HOME/hook" ]
     [ ! -e "$ENVUP_STATE_DIR/operation.lock" ]
 }
+
+@test "status JSON keeps empty manifest columns and schema 1 rows aligned" {
+    mk_module old
+    mk_module current
+    manifest_record current ok "" 2.0 "$HOME/with spaces" rev ""
+    echo old >> "$ENVUP_MANIFEST"
+    "$ENVUP_HOME/envup" status --json > "$TEST_TMP/data"
+    jq -e --arg p "$HOME/with spaces" '
+    (.modules | map(select(.name=="old"))[0] | .installed and .version=="") and
+    (.modules | map(select(.name=="current"))[0] | .provider=="" and .version=="2.0"
+    and .installed_tool.path==$p and .installed_tool.source_revision=="rev")' "$TEST_TMP/data"
+}
