@@ -26,7 +26,7 @@ INTERNAL=(
 # Names the code actually uses. The leading-boundary match keeps _ENVUP_LIB and
 # other privately-prefixed locals out — they are not the same namespace.
 _code_vars() {
-    grep -rhoE '(^|[^A-Za-z0-9_])ENVUP_[A-Z][A-Z0-9_]*' \
+    LC_ALL=C grep --exclude-dir=.git -rhoE '(^|[^A-Za-z0-9_])ENVUP_[A-Z][A-Z0-9_]*' \
         "$REPO_ROOT/envup" "$REPO_ROOT/lib.sh" \
         "$REPO_ROOT/lib" "$REPO_ROOT/modules" \
         "$REPO_ROOT/completions" "$REPO_ROOT/scripts" 2>/dev/null |
@@ -49,11 +49,12 @@ _is_internal() {
 }
 
 @test "every ENVUP_* the code uses is documented or declared internal" {
-    local v undocumented=()
+    local v undocumented=() inventory
+    inventory="$(_doc_vars)"
     while read -r v; do
         [[ -n "$v" ]] || continue
         _is_internal "$v" && continue
-        grep -qx "$v" <(_doc_vars) || undocumented+=("$v")
+        grep -qx "$v" <<< "$inventory" || undocumented+=("$v")
     done < <(_code_vars)
 
     if (( ${#undocumented[@]} )); then
@@ -69,10 +70,11 @@ _is_internal() {
     # The other direction, and the one that bites quietly: a variable gets
     # renamed, the README keeps advertising the old name, and the user's export
     # does nothing at all. Nothing about that failure is visible from either side.
-    local v phantom=()
+    local v phantom=() inventory
+    inventory="$(_code_vars)"
     while read -r v; do
         [[ -n "$v" ]] || continue
-        grep -qx "$v" <(_code_vars) || phantom+=("$v")
+        grep -qx "$v" <<< "$inventory" || phantom+=("$v")
     done < <(_doc_vars)
 
     if (( ${#phantom[@]} )); then
@@ -83,9 +85,10 @@ _is_internal() {
 }
 
 @test "INTERNAL lists nothing the code has already deleted" {
-    local v stale=()
+    local v stale=() inventory
+    inventory="$(_code_vars)"
     for v in "${INTERNAL[@]}"; do
-        grep -qx "$v" <(_code_vars) || stale+=("$v")
+        grep -qx "$v" <<< "$inventory" || stale+=("$v")
     done
 
     if (( ${#stale[@]} )); then
@@ -99,9 +102,10 @@ _is_internal() {
     # A contradiction rather than a gap: the docs promise a knob the code
     # treats as private, so it is one refactor away from being taken out from
     # under someone who read the README and believed it.
-    local v both=()
+    local v both=() inventory
+    inventory="$(_doc_vars)"
     for v in "${INTERNAL[@]}"; do
-        grep -qx "$v" <(_doc_vars) && both+=("$v")
+        grep -qx "$v" <<< "$inventory" && both+=("$v")
     done
 
     if (( ${#both[@]} )); then
