@@ -5,6 +5,8 @@ All notable changes to envup are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 - Preview installations with `plan` and choose `--tools-only` or `--config-only`.
   Remember successful scopes for status, repair, upgrade and uninstall.
 - Preserve first originals and add `restore` for verified configuration recovery,
@@ -166,5 +168,6 @@ All notable changes to envup are documented here. The project follows
 - Failed uninstall operations retain their manifest entry and report unlink or
   state-removal errors instead of claiming completion.
 
-[Unreleased]: https://github.com/gendu-amd/envup/compare/v0.2.0...main
+[Unreleased]: https://github.com/gendu-amd/envup/compare/v0.3.0...main
+[0.3.0]: https://github.com/gendu-amd/envup/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/gendu-amd/envup/releases/tag/v0.2.0
