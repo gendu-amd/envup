@@ -38,6 +38,20 @@ else
     rc=1
 fi
 
+# Parse the first-party startup code without sourcing it or loading plugins.
+if command -v zsh >/dev/null 2>&1; then
+    echo "==> zsh syntax"
+    for f in completions/_envup modules/zsh/files/{.zshenv,.zshrc,.*.zsh,.zshrc.d/*.zsh,.zshrc.d/platform/*.zsh}; do
+        zsh -fn "$f" || rc=1
+    done
+else echo "  zsh unavailable; skipping zsh syntax"; fi
+if command -v luac >/dev/null 2>&1; then
+    echo "==> Lua syntax"
+    for f in scripts/*.lua modules/nvim/files/{init.lua,lua/*.lua,lua/*/*.lua}; do
+        luac -p "$f" || rc=1
+    done
+else echo "  luac unavailable; skipping Lua syntax"; fi
+
 # Soft guard (non-fatal): each library file is one cohesive concern and is meant
 # to stay readable in a sitting. Past the threshold it is probably two concerns —
 # split it out as lib/<name>.sh and source it from lib.sh.

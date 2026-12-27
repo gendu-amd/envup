@@ -15,12 +15,12 @@ concurrency:
 
 jobs:
   lint:
-    name: lint (shellcheck + bash -n)
+    name: lint (ShellCheck, Bash, Zsh, Lua)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
+      - name: Install syntax checkers
+        run: sudo apt-get update && sudo apt-get install -y shellcheck zsh lua5.1
       - name: Lint shell sources
         run: bash scripts/lint.sh
 
@@ -35,7 +35,7 @@ jobs:
       # These are test runtimes, not module dependencies: zsh exercises real
       # interactive startup and Lua parses the shipped nvim configuration.
       - name: Install test runtimes
-        run: sudo apt-get update && sudo apt-get install -y bats zsh lua5.1 tmux
+        run: sudo apt-get update && sudo apt-get install -y bats zsh lua5.1 tmux jq
       # Ubuntu's package may be below the configuration's Nvim 0.10 floor.
       # Use the existing release provider without installing editor config.
       - name: Prepare Nvim test runtime
@@ -134,6 +134,15 @@ jobs:
           grep -rq 'offline:'     "$HOME/.local/state/envup/logs/"
           ! grep -rq 'Cloning into' "$HOME/.local/state/envup/logs/"
 
+      - name: Verify the offline lifecycle with networking disabled
+        run: |
+          docker build -t envup-offline - <<'DOCKERFILE'
+          FROM ubuntu:24.04
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git jq tmux zsh
+          DOCKERFILE
+          timeout 180 docker run --rm --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD:/src:ro" -w /src envup-offline bash tests/integration/offline.sh
+
   old-bash:
     name: bash 4.2 (legacy CLI and Git lifecycle)
     runs-on: ubuntu-latest
@@ -161,6 +170,11 @@ jobs:
       - name: Install bash >= 4 (macOS)
         if: runner.os == 'macOS'
         run: brew install bash
+      - name: Exercise macOS profile and Homebrew fixtures
+        if: runner.os == 'macOS'
+        run: |
+          brew install bats-core
+          bats tests/unit/macos.bats tests/integration/profile-compose.bats
       - name: Smoke — configuration and runnable release
         env:
           ENVUP_SMOKE_RELEASE: "1"
@@ -180,7 +194,7 @@ jobs:
         # covers musl, fedora and arch are both newer than the runner. Without
         # this row nothing in CI runs on a machine older than the CI machine,
         # and old machines are the ones you cannot upgrade.
-        image: [fedora:latest, archlinux:latest, alpine:latest, debian:11]
+        image: ['fedora:latest', 'archlinux:latest', 'alpine:latest', 'debian:11']
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Run the smoke test inside each distro via docker (checkout stays on the
