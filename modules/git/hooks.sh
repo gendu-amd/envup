@@ -20,7 +20,11 @@ _git_check_identity() {
     local cfg="$HOME/.gitconfig.local" key previous private
     [[ -f "$HOME/.gitconfig" && ( -e "$cfg" || -L "$cfg" ) ]] || return 0
     paths_same "$HOME/.gitconfig" "$ENVUP_HOME/modules/git/files/.gitconfig" && return 0
-    have git || { log_error "cannot verify existing Git identity in $cfg without git"; return 1; }
+    if ! have git; then
+        same_file_content "$HOME/.gitconfig" "$cfg" && return 0
+        log_error "cannot verify existing Git identity in $cfg without git"
+        return 1
+    fi
     for key in user.name user.email; do
         previous="$(git config --global --includes --get "$key" 2>/dev/null)" || continue
         private="$(git config --file "$cfg" --includes --get "$key" 2>/dev/null)" || private=""

@@ -227,3 +227,18 @@ SH
     "$cli" install git
     [ "$(git config --global --includes user.email)" = a@example.invalid ]
 }
+
+@test "without Git, a matching private config is safe but a different one needs review" {
+    printf '[user]\n name = Existing\n' > "$HOME/.gitconfig"
+    echo '# other' > "$HOME/.gitconfig.local"
+    isolate_path cksum tar
+    rm "$TEST_TMP/isolated-bin/git"
+    run "$cli" install git --config-only
+    [ "$status" -ne 0 ]
+    [ ! -L "$HOME/.gitconfig" ]
+    cp "$HOME/.gitconfig" "$HOME/.gitconfig.local"
+    "$cli" plan git --config-only
+    "$cli" install git --config-only
+    [ -L "$HOME/.gitconfig" ]
+    cmp "$ENVUP_BACKUP_DIR/.gitconfig" "$HOME/.gitconfig.local"
+}
