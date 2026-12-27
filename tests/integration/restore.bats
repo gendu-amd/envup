@@ -55,6 +55,10 @@ teardown() { common_teardown; }
     "$cli" install --config-only git
     cp "$HOME/.gitconfig.envup" "$TEST_TMP/generated"
     echo '# added' >> "$HOME/.gitconfig.envup"
+    run "$cli" plan delta
+    [ "$status" -ne 0 ]
+    [[ "$output" == *".gitconfig.envup"* ]]
+    "$cli" plan delta --tools-only
     rm "$HOME/.gitconfig"
     echo mine > "$HOME/.gitconfig"
     for op in restore uninstall plan install; do
@@ -75,6 +79,9 @@ teardown() { common_teardown; }
 @test "a damaged or missing backup blocks its target and allows a later retry" {
     "$cli" install git
     echo damaged >> "$ENVUP_BACKUP_DIR/.gitconfig"
+    run "$cli" uninstall git
+    [ "$status" -ne 0 ]
+    [ -L "$HOME/.gitconfig" ]
     run "$cli" restore git
     [ "$status" -ne 0 ]
     [ -L "$HOME/.gitconfig" ]

@@ -2,11 +2,16 @@
 # Refresh git's generated pager config after delta becomes available.
 
 plan_actions() {
-    if [[ "${scope:-both}" == both ]]; then log_info "refresh managed Git pager if applicable"; fi
+    [[ "${scope:-both}" == both ]] || return 0
+    _delta_git validate_config
 }
 
 post_install() {
     [[ "${scope:-both}" != both ]] && return 0
+    _delta_git _git_write_generated
+}
+
+_delta_git() {
     # A standalone tool install must not change an unrelated Git configuration.
     if [[ "$(manifest_get git scope)" == tools ]] || ! manifest_has git || ! paths_same "$HOME/.gitconfig" "$ENVUP_HOME/modules/git/files/.gitconfig"; then
         log_info "[delta] git config is not managed here; keeping existing pager settings"
@@ -22,7 +27,7 @@ post_install() {
     (
         # shellcheck source=/dev/null
         source "$hooks" || exit 1
-        _git_write_generated
+        "$1"
     ) || {
         log_warn "[delta] could not update ~/.gitconfig.envup" \
                  "— run 'envup install git' to enable delta as git's pager"

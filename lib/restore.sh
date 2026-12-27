@@ -13,6 +13,7 @@ check_removal() {
     ownership_read / || return 1
     while IFS= read -r dst; do
         ownership_read "$dst" || return 1
+        backup_intact "$dst" || rc=1
         if ! ownership_matches "$dst"; then ownership_conflict "$dst"; rc=1; fi
     done < <(ownership_targets "$1")
     return "$rc"
