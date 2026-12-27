@@ -146,3 +146,10 @@ VERIFY_MIN_VER="1.0"'
     run "$REPO_ROOT/envup" doctor --authoring
     [ "$status" -eq 0 ]
 }
+
+@test "doctor rejects metadata that would record a different module" {
+    _fixture mismatch 'NAME=other'
+    run "$FAKE/envup" doctor --authoring
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"NAME must match"* ]]
+}

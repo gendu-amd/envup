@@ -71,7 +71,7 @@ backup_path() {
 safe_link()          { _link "$1" "$2" required; }
 safe_link_optional() { _link "$1" "$2" optional; }
 _link() {
-    local src="$1" dst="$2" mode="${3:-required}"
+    local src="$1" dst="$2" mode="${3:-required}" bak=""
     [[ "$src" != /* ]] && src="$ENVUP_HOME/$src"
     if [[ ! -e "$src" ]]; then
         [[ "$mode" == optional ]] && { log_info "skip optional (not present): $src"; return 0; }
@@ -101,13 +101,22 @@ _link() {
     if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then log_info "[dry-run] link $dst -> $src"; return 0; fi
     # Preserve every pre-existing destination, including dangling symlinks.
     if [[ -e "$dst" || -L "$dst" ]]; then
-        local bak; bak="$(backup_path "$dst")"
-        mkdir -p "${bak%/*}"
+        bak="$(backup_path "$dst")"
+        mkdir -p "${bak%/*}" || return 1
+        if [[ -e "$bak" || -L "$bak" ]]; then
+            log_error "backup already exists: $bak; refusing to replace $dst"; return 1
+        fi
         mv "$dst" "$bak" || { log_error "backup failed: $dst"; return 1; }
         log_info "backup: $dst -> $bak"
     fi
-    mkdir -p "$(dirname "$dst")"
-    ln -sf "$src" "$dst" && log_success "linked: $dst"
+    mkdir -p "$(dirname "$dst")" || return 1
+    if ! ln -s "$src" "$dst"; then
+        if [[ -n "${bak:-}" && ! -e "$dst" && ! -L "$dst" ]]; then
+            mv "$bak" "$dst" || log_error "restore $dst from $bak"
+        fi
+        return 1
+    fi
+    log_success "linked: $dst"
 }
 
 # Cache declarations are trusted metadata, but must not escape their cache

@@ -19,7 +19,7 @@ _module_meta_has_actions() {
 
 module_meta() {
     local meta="$ENVUP_HOME/modules/$1/meta.sh"
-    [[ -f "$meta" ]] || return 1
+    module_exists "$1" && [[ -f "$meta" ]] || return 1
     "${BASH:-bash}" -n "$meta" 2>/dev/null && ! _module_meta_has_actions "$meta" || return 1
     ( set +u; source "$meta" || exit 1; local ref="$2[@]"; printf '%s\n' "${!ref}" ) 2>/dev/null
 }
@@ -30,9 +30,10 @@ module_deps() {
     return 0
 }
 
-# Resolve install order: each module's DEPENDS come before it; deduped.
-resolve_order() {
-    local -A seen=(); local -a out=()
+# Build both the ordered plan and its dependency edges for the install loop.
+# Callers supply local arrays order and requires (Bash 4.0 has no nameref).
+build_install_plan() {
+    local -A seen=()
     _visit() {
         local m="$1" d deps
         module_exists "$m" || { log_error "no such dependency module: $m"; return 1; }
@@ -41,16 +42,25 @@ resolve_order() {
             done) return 0 ;;
         esac
         deps="$(module_deps "$m")" || { log_error "[$m] cannot load meta.sh"; return 1; }
+        requires[$m]="$deps"
         seen[$m]=visiting
         while IFS= read -r d; do
             [[ -n "$d" ]] || continue
             _visit "$d" || return 1
         done <<< "$deps"
         seen[$m]='done'
-        out+=("$m")
+        order+=("$m")
     }
-    local m; for m in "$@"; do _visit "$m" || return 1; done
-    (( ${#out[@]} )) && printf '%s\n' "${out[@]}"
+    local m; for m in ${1+"$@"}; do _visit "$m" || return 1; done
+    return 0
+}
+
+resolve_order() {
+    local -a order=()
+    # shellcheck disable=SC2034  # build_install_plan fills both arrays
+    local -A requires=()
+    build_install_plan ${1+"$@"} || return 1
+    (( ${#order[@]} )) && printf '%s\n' "${order[@]}"
     return 0
 }
 
@@ -61,6 +71,7 @@ profiles_available() { local f; for f in "$ENVUP_HOME"/profiles/*.sh; do [[ -f "
 # instead of restating the whole list. Profiles append with `MODULES+=(...)`,
 # so composition chains cleanly; resolve_order dedups the result.
 use_profile() {
+    [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || { log_error "invalid profile: $1"; return 1; }
     local f="$ENVUP_HOME/profiles/$1.sh"
     [[ -f "$f" ]] || { log_error "unknown base profile: $1"; return 1; }
     source "$f"
@@ -68,6 +79,7 @@ use_profile() {
 
 # load_profile <name> -> populates the global MODULES array.
 load_profile() {
+    [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || { log_error "invalid profile: $1"; return 1; }
     local f="$ENVUP_HOME/profiles/$1.sh"
     [[ -f "$f" ]] || { log_error "unknown profile: $1"; log_hint "available: $(profiles_available | tr '\n' ' ')"; return 1; }
     MODULES=(); source "$f" || return 1

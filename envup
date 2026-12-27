@@ -94,11 +94,9 @@ EOF
     local m
     for m in "${want[@]}"; do module_exists "$m" || { log_error "no such module: $m"; log_hint "see 'envup status'"; return 1; }; done
 
-    # Process substitution hides the resolver's exit code; capture it before
-    # installing prerequisites or running any hook.
-    local resolved
-    resolved="$(resolve_order "${want[@]}")" || return 1
-    local -a order; mapfile -t order <<< "$resolved"
+    local -a order=()
+    local -A requires=() results=()
+    build_install_plan "${want[@]}" || return 1
     authoring_main "${order[@]}" || return 1
     log_info "install order: ${order[*]}"
 
@@ -130,10 +128,24 @@ EOF
     # The manifest row is written by the engine itself (lib/engine.sh), which is
     # the only place that knows which provider worked and what version landed.
     local -a good=() degraded=() skipped=() fail=()
-    local rc
+    local rc blocked
     for m in "${order[@]}"; do
-        run_module_hook "$m" install; rc=$?
-        case "$(engine_state_label "$rc")" in
+        blocked=""
+        while IFS= read -r d; do
+            [[ -n "$d" ]] || continue
+            if [[ "${results[$d]}" != ok ]]; then
+                blocked="required module $d is ${results[$d]}"
+                break
+            fi
+        done <<< "${requires[$m]}"
+        if [[ -n "$blocked" ]]; then
+            _engine_install_failure "$m" dependency "$blocked"
+            rc=1
+        else
+            run_module_hook "$m" install; rc=$?
+        fi
+        results[$m]="$(engine_state_label "$rc")"
+        case "${results[$m]}" in
             ok)       good+=("$m") ;;
             degraded) degraded+=("$m") ;;
             skipped)  skipped+=("$m") ;;

@@ -161,3 +161,25 @@ teardown() { common_teardown; }
     [ "$(cat "$ENVUP_HOME/files/foo")" = source-content ]
     [ ! -e "$ENVUP_BACKUP_DIR" ]
 }
+
+@test "a repeated backup destination never overwrites either user's copy" {
+    mkdir -p "$ENVUP_BACKUP_DIR"
+    echo previous > "$ENVUP_BACKUP_DIR/foo"
+    echo current > "$HOME/foo"
+    run safe_link files/foo "$HOME/foo"
+    [ "$status" -ne 0 ]
+    [ "$(cat "$ENVUP_BACKUP_DIR/foo")" = previous ]
+    [ "$(cat "$HOME/foo")" = current ]
+}
+
+@test "link creation failure restores the just-backed-up original" {
+    echo original > "$HOME/foo"
+    stub_bin ln <<'SH'
+#!/bin/sh
+exit 1
+SH
+    run safe_link files/foo "$HOME/foo"
+    [ "$status" -ne 0 ]
+    [ "$(cat "$HOME/foo")" = original ]
+    [ ! -L "$HOME/foo" ]
+}

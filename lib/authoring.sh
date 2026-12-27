@@ -31,7 +31,7 @@ _authoring_fields() {
 # after that rule is a name nothing anywhere uses, which can only be a mistake.
 _authoring_unknown_fields() {
     local m="$1" dir="$2" known name n=0
-    known=" $(_authoring_fields | tr '\n' ' ')"
+    known="${_known_fields:- $(_authoring_fields | tr '\n' ' ')}"
     while IFS= read -r name; do
         [[ " $known " == *" $name "* ]] && continue
         grep -qE '\$\{?'"$name"'\b' "$dir"/meta.sh "$dir"/hooks.sh 2>/dev/null && continue
@@ -53,25 +53,31 @@ authoring_module() {
     done
     (( n )) && { echo "$n"; return; }
 
-    [[ -n "$(module_meta "$m" NAME)" ]]        || { log_error "[$m] meta.sh: missing NAME"; n=$((n+1)); }
-    [[ -n "$(module_meta "$m" DESCRIPTION)" ]] || { log_error "[$m] meta.sh: missing DESCRIPTION"; n=$((n+1)); }
+    # authoring_main already calls this function in a subshell. Load once for
+    # all field checks, after rejecting actions and malformed source.
+    if _module_meta_has_actions "$dir/meta.sh"; then
+        log_error "[$m] meta.sh runs install steps — meta.sh is declarative, use hooks.sh"
+        echo 1; return
+    fi
+    local NAME="" DESCRIPTION="" DEPENDS=() PROVIDERS=() LINKS=() CLEAN_PATHS=()
+    # shellcheck source=/dev/null
+    source "$dir/meta.sh" >/dev/null || { log_error "[$m] cannot load meta.sh"; echo 1; return; }
+    [[ -n "$NAME" ]] || { log_error "[$m] meta.sh: missing NAME"; n=$((n+1)); }
+    if [[ -n "$NAME" && "$NAME" != "$m" ]]; then
+        log_error "[$m] NAME must match the module directory"; n=$((n+1))
+    fi
+    [[ -n "$DESCRIPTION" ]] || { log_error "[$m] meta.sh: missing DESCRIPTION"; n=$((n+1)); }
 
-    while IFS= read -r d; do
+    for d in ${DEPENDS[@]+"${DEPENDS[@]}"}; do
         [[ -n "$d" ]] || continue
         module_exists "$d" || { log_error "[$m] DEPENDS on missing module: $d"; n=$((n+1)); }
-    done < <(module_meta "$m" DEPENDS)
+    done
 
     # The v1 contract is gone: an install.sh left behind is dead code that
     # nothing will ever run, which is worse than an error.
     for f in install.sh uninstall.sh; do
         [[ -e "$dir/$f" ]] && { log_error "[$m] $f is from the old contract — move it into hooks.sh"; n=$((n+1)); }
     done
-
-    # meta.sh is data. Anything that acts belongs in hooks.sh, where the engine
-    # calls it at a defined point in the sequence rather than at source time.
-    if _module_meta_has_actions "$dir/meta.sh"; then
-        log_error "[$m] meta.sh runs install steps — meta.sh is declarative, use hooks.sh"; n=$((n+1))
-    fi
 
     # Every byte envup pulls goes through lib/net.sh, which is where the
     # mirror, the proxy, the offline check and the timeout live. A hand-rolled
@@ -85,16 +91,16 @@ authoring_module() {
         fi
     done
 
-    while IFS= read -r e; do
+    for e in ${PROVIDERS[@]+"${PROVIDERS[@]}"}; do
         [[ -n "$e" ]] || continue
         case "${e%%:*}" in
             system|github_release|git|script|manual) ;;
             *) log_error "[$m] unknown provider: $e"; n=$((n+1)) ;;
         esac
-    done < <(module_meta "$m" PROVIDERS)
+    done
 
     local opt
-    while IFS= read -r e; do
+    for e in ${LINKS[@]+"${LINKS[@]}"}; do
         [[ -n "$e" ]] || continue
         opt=0; [[ "$e" == '?'* ]] && { opt=1; e="${e#\?}"; }
         src="${e%%:*}"; dst="${e#*:}"
@@ -108,14 +114,14 @@ authoring_module() {
         if (( ! opt )) && [[ ! -e "$src" ]]; then
             log_error "[$m] LINKS source does not exist: $src"; n=$((n+1))
         fi
-    done < <(module_meta "$m" LINKS)
+    done
 
-    while IFS= read -r p; do
+    for p in ${CLEAN_PATHS[@]+"${CLEAN_PATHS[@]}"}; do
         case "$p" in
             *".local/share/atuin"*|*".local/share/zoxide"*|*resurrect*|*".atuin"*|*".zsh_history"*|*".bash_history"*)
                 log_error "[$m] CLEAN_PATHS includes user data (clean must never delete it): $p"; n=$((n+1)) ;;
         esac
-    done < <(module_meta "$m" CLEAN_PATHS)
+    done
 
     _authoring_unknown_fields "$m" "$dir" || n=$((n + $?))
 
@@ -174,15 +180,19 @@ authoring_main() {
     local -a mods=(${1+"$@"})
     (( ${#mods[@]} )) || mapfile -t mods < <(modules_available)
 
-    local total=0 m one
+    local total=0 m one _known_fields
+    _known_fields=" $(_authoring_fields | tr '\n' ' ')"
+
     for m in "${mods[@]}"; do
         # authoring_module reports its count on stdout, so every message it
         # logs has to go to stderr. log_error and log_warn already do; keep it
         # that way if you add one.
-        one="$(authoring_module "$m")"
+        module_exists "$m" || { log_error "invalid module: $m"; return 1; }
+        one="$(authoring_module "$m")" || return 1
+        [[ "$one" =~ ^[0-9]+$ ]] || { log_error "[$m] validation failed"; return 1; }
         total=$((total + one))
     done
-    total=$((total + $(authoring_links_unique "${mods[@]}")))
+    (( total )) || total="$(authoring_links_unique "${mods[@]}")" || return 1
 
     echo
     if (( total )); then

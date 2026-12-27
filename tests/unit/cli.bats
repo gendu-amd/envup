@@ -656,3 +656,31 @@ _parser_opts() {
     [ "$status" -eq 0 ]
     [ ! -e "$ENVUP_STATE_DIR" ]
 }
+
+@test "failed and skipped dependencies block their dependents while unrelated modules continue" {
+    for m in base skipped child indirect other independent; do
+        mk_module "$m"
+        echo 'DESCRIPTION=fixture' >> "$ENVUP_HOME/modules/$m/meta.sh"
+        echo 'post_install() { touch "$HOME/ran-$NAME"; }' > "$ENVUP_HOME/modules/$m/hooks.sh"
+    done
+    echo 'pre_install() { return 1; }' >> "$ENVUP_HOME/modules/base/hooks.sh"
+    echo 'APPLIES_IF=false' >> "$ENVUP_HOME/modules/skipped/meta.sh"
+    echo 'DEPENDS=(base)' >> "$ENVUP_HOME/modules/child/meta.sh"
+    echo 'DEPENDS=(child)' >> "$ENVUP_HOME/modules/indirect/meta.sh"
+    echo 'DEPENDS=(skipped)' >> "$ENVUP_HOME/modules/other/meta.sh"
+    run "$ENVUP_HOME/envup" install indirect other independent
+    [ "$status" -eq 1 ]
+    [ -f "$HOME/ran-independent" ]
+    for m in child indirect other; do
+        [ ! -e "$HOME/ran-$m" ]
+        [ "$(manifest_install_get "$m" phase)" = dependency ]
+        [ "$(manifest_install_get "$m" state)" = failed ]
+    done
+}
+
+@test "profiles cannot source paths outside profiles" {
+    echo 'touch "$HOME/escaped"; MODULES=(missing)' > "$ENVUP_HOME/outside.sh"
+    run "$ENVUP_HOME/envup" install -p ../outside -n
+    [ "$status" -eq 1 ]
+    [ ! -e "$HOME/escaped" ]
+}
