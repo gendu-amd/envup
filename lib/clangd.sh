@@ -174,13 +174,12 @@ _clangd_output() {
 
 # With only index and root, remove the entry. Publish only a complete file.
 _clangd_index_set() {
-    local index="$1" root="$2" tmp line
+    local index="$1" root="$2" tmp
     [[ ! -L "$index" && ( ! -e "$index" || -f "$index" ) ]] || return 1
     tmp="$(mktemp "$index.tmp.XXXXXX")" || return 1
     if [[ -e "$index" ]]; then
-        while IFS= read -r line || [[ -n "$line" ]]; do
-            [[ "${line%%$'\t'*}" == "$root" ]] || printf '%s\n' "$line" || { rm -f "$tmp"; return 1; }
-        done <"$index" >"$tmp" || { rm -f "$tmp"; return 1; }
+        project="$root" awk -F '\t' '$1 != ENVIRON["project"]' "$index" >"$tmp" ||
+            { rm -f "$tmp"; return 1; }
     fi
     if (( $# > 2 )); then
         printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$root" "$3" "$4" "$5" "$6" "$7" "$8" >>"$tmp" ||
