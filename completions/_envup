@@ -6,6 +6,7 @@ _envup() {
     subcommands=(
         'plan:Preview an installation'
         'install:Install modules (by profile or by name)'
+        'restore:Restore original configuration'
         'uninstall:Remove installed modules'
         'upgrade:Pull latest config and reinstall'
         'status:Show the real state of each module'
@@ -62,9 +63,9 @@ _envup() {
                         '--help[Show help]' \
                         '*:module:('"${_modules[*]}"')'
                     ;;
-                uninstall)
+                uninstall|restore)
                     _arguments \
-                        '--all[Remove every installed module]' \
+                        '--all[Select all modules]' \
                         '--dry-run[Preview]' '-n[Preview]' \
                         '--help[Show help]' \
                         '*:module:('"${_modules[*]}"')'

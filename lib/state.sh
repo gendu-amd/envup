@@ -69,7 +69,7 @@ check_checkout_owner() {
     [[ -n "$root" && -f "$root/envup" ]] || return 0
     paths_same "$root" "$ENVUP_HOME" && return 0
     # Uninstall keeps the header for history even after the last module.
-    [[ -n "$(manifest_list)" ]] || return 0
+    [[ -n "$(manifest_list)" || -s "$ENVUP_STATE_DIR/ownership.tsv" ]] || return 0
     log_error "another checkout manages this HOME: $root"
     log_hint "run the command from $root or use an isolated HOME for testing"
     return 1
@@ -93,7 +93,7 @@ operation_begin() {
         fi
     fi
     case "$1" in
-        install|uninstall|upgrade|doctor) check_checkout_owner || return 1 ;;
+        install|uninstall|restore|upgrade|doctor) check_checkout_owner || return 1 ;;
     esac
     preview_enabled && return 0
     _envup_state_migrate || {

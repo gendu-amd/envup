@@ -17,6 +17,10 @@ source "$_ENVUP_LIB/caps.sh"
 _envup_state_scope "$ENVUP_HOST" "$ENVUP_HOME_SHARED"
 # shellcheck source=lib/fs.sh
 source "$_ENVUP_LIB/fs.sh"
+# shellcheck source=lib/ownership.sh
+source "$_ENVUP_LIB/ownership.sh"
+# shellcheck source=lib/restore.sh
+source "$_ENVUP_LIB/restore.sh"
 # shellcheck source=lib/clangd.sh
 source "$_ENVUP_LIB/clangd.sh"
 # shellcheck source=lib/net.sh
@@ -29,6 +33,8 @@ source "$_ENVUP_LIB/manifest.sh"
 source "$_ENVUP_LIB/module.sh"
 # shellcheck source=lib/verify.sh
 source "$_ENVUP_LIB/verify.sh"
+# shellcheck source=lib/links.sh
+source "$_ENVUP_LIB/links.sh"
 # shellcheck source=lib/engine.sh
 source "$_ENVUP_LIB/engine.sh"
 

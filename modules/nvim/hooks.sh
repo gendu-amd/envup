@@ -26,6 +26,7 @@ validate_config() {
     fi
     if [[ -e "$dst" || -L "$dst" ]]; then
         if preview_enabled; then
+            ownership_claim nvim "$dst" migration private || return 1
             # The legacy directory link is removed before child links are made.
             _migrating_parent="$dst"
             log_info "[dry-run] migrate $dst (backup: $(backup_path "$dst"))"
@@ -69,6 +70,7 @@ prepare_config() {
         done
     fi
     if [[ -e "$dst" || -L "$dst" ]]; then
+        ownership_claim nvim "$dst" migration private || { rm -rf "$stage"; return 1; }
         bak="$(backup_path "$dst")"
         if [[ -e "$bak" || -L "$bak" ]] || ! mkdir -p "${bak%/*}" || ! mv "$dst" "$bak"; then
             rm -rf "$stage"

@@ -162,38 +162,6 @@ _engine_tool() {
     return "$result"
 }
 
-# ---- links ---------------------------------------------------------------
-# LINKS entries are "<repo-relative source>:<absolute destination>". A leading
-# '?' marks the source as optional (missing is a warning, not an error) — used
-# for submodule content that may not be checked out.
-_engine_links() {
-    local entry src dst opt rc=0
-    for entry in "${LINKS[@]+"${LINKS[@]}"}"; do
-        [[ -n "$entry" ]] || continue
-        opt=0; [[ "$entry" == '?'* ]] && { opt=1; entry="${entry#\?}"; }
-        src="${entry%%:*}"; dst="${entry#*:}"
-        if [[ "$src" == "$dst" || -z "$src" || -z "$dst" ]]; then
-            log_error "[$NAME] malformed LINKS entry (want 'src:dst'): $entry"; rc=1; continue
-        fi
-        if (( opt )); then safe_link_optional "$src" "$dst" || rc=1
-        else                safe_link          "$src" "$dst" || rc=1; fi
-    done
-    return $rc
-}
-
-_engine_unlinks() {
-    local i entry dst rc=0
-    for (( i = ${#LINKS[@]} - 1; i >= 0; i-- )); do
-        entry="${LINKS[i]#\?}"
-        dst="${entry#*:}"
-        if [[ "$dst" == "$entry" || -z "$dst" ]]; then
-            log_error "[$NAME] malformed LINKS entry: $entry"; rc=1; continue
-        fi
-        unlink_safe "$dst" || rc=1
-    done
-    return "$rc"
-}
-
 _engine_hook() {
     declare -F "$1" >/dev/null || return 0
     log_debug "[$NAME] hook: $1"
@@ -208,7 +176,7 @@ validate_config_targets() {
         [[ "${scopes[$m]:-both}" == tools ]] && continue
         module_exists "$m" || continue  # doctor removes orphan records separately
         [[ -f "$ENVUP_HOME/modules/$m/hooks.sh" ]] || continue
-        ( _engine_load "$m" && _engine_hook validate_config ) || {
+        ( _engine_load "$m" && ENVUP_DRY_RUN=1 _engine_hook validate_config ) || {
             log_error "[$m] configuration preflight failed"; return 1
         }
     done
@@ -332,9 +300,9 @@ _engine_install() {
 engine_uninstall() {
     local mod="$1" scope="${2:-both}"
     _engine_load "$mod" || return 1
-    if [[ "$scope" == tools ]]; then LINKS=(); fi
+    if [[ "$scope" != tools ]]; then check_removal "$mod" || return 1; fi
     _engine_hook pre_uninstall || { log_error "[$mod] pre_uninstall failed"; return 1; }
-    _engine_unlinks || { log_error "[$mod] unlinking failed"; return 1; }
+    [[ "$scope" == tools ]] || _engine_unlinks || { log_error "[$mod] unlinking failed"; return 1; }
     _engine_hook post_uninstall || { log_error "[$mod] post_uninstall failed"; return 1; }
     # Binaries are never removed: envup did not necessarily install them, and
     # on a shared machine it certainly isn't envup's call.

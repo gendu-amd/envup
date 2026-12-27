@@ -83,18 +83,19 @@ EOF
 
 # ---- uninstall -----------------------------------------------------------
 cmd_uninstall() {
+    local action="$1"; shift
     local all=0; local -a mods=()
     while (($#)); do case "$1" in
         --all) all=1; shift ;;
         -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
-        -h|--help) echo "Usage: envup uninstall [-n] (--all | MODULE...)"; return 0 ;;
+        -h|--help) echo "Usage: envup $action [-n] (--all | MODULE...)"; return 0 ;;
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
     if (( all && ${#mods[@]} )); then
         log_error "--all cannot be combined with module names"; return 1
     fi
-    uninstall_modules "$all" "${mods[@]+"${mods[@]}"}"
+    "${action}_modules" "$all" "${mods[@]+"${mods[@]}"}"
 }
 
 # ---- upgrade -------------------------------------------------------------
@@ -189,6 +190,7 @@ envup — your dev environment on any machine
 Usage: envup <command> [options]
   plan       [-p PROFILE] [MODULE...]        Preview an installation
   install    [-p PROFILE] [-n] [MODULE...]   Install profile / modules
+  restore    [-n] (--all | MODULE...)        Restore pre-install configuration
   uninstall  [-n] (--all | MODULE...)        Remove module symlinks
   upgrade    [-n] [-k] [-p PROFILE]          git pull + reinstall
   status     [--json]                        Show the real state of each module
@@ -206,7 +208,7 @@ EOF
 case "${1:-}" in
     plan)           shift; export ENVUP_DRY_RUN=1; cmd_install ${1+"$@"} ;;
     install)        shift; cmd_install   ${1+"$@"} ;;
-    uninstall)      shift; cmd_uninstall ${1+"$@"} ;;
+    uninstall|restore) action="$1"; shift; cmd_uninstall "$action" ${1+"$@"} ;;
     upgrade)        shift; cmd_upgrade   ${1+"$@"} ;;
     status)         shift; cmd_status    ${1+"$@"} ;;
     clean)          shift; cmd_clean     ${1+"$@"} ;;

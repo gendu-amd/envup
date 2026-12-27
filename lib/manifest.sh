@@ -260,3 +260,14 @@ _manifest_set_root_unlocked() {
         fi
     fi
 }
+
+manifest_tools_only() { _manifest_with_lock _manifest_tools_only "$1"; }
+_manifest_tools_only() {
+    local tmp
+    tmp="$(mktemp "${ENVUP_MANIFEST}.tmp.XXXXXX")" || return 1
+    if awk -F '\t' -v m="$1" 'BEGIN { OFS="\t" }
+        $1 == m { $9="tools" }
+        !($1 == "# install-v1" && $2 == m)' "$ENVUP_MANIFEST" > "$tmp"; then
+        mv -f "$tmp" "$ENVUP_MANIFEST"
+    else rm -f "$tmp"; return 1; fi
+}

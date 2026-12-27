@@ -178,14 +178,15 @@ EOF
     cmp "$GENERATED" "$TEST_TMP/before"
 }
 
-@test "Git backs up modified generated output before a new install" {
+@test "Git rejects edits to tracked output without changing it or the first record" {
     _git_write_generated
     printf '[user]\n\tname = private\n' >> "$GENERATED"
     cp "$GENERATED" "$TEST_TMP/before"
     run _git_write_generated
-    [ "$status" -eq 0 ]
-    cmp "$(backup_path "$GENERATED")" "$TEST_TMP/before"
-    cmp "$GENERATED" "$ENVUP_STATE_DIR/git-generated"
+    [ "$status" -ne 0 ]
+    cmp "$GENERATED" "$TEST_TMP/before"
+    [ ! -e "$(backup_path "$GENERATED")" ]
+    ! cmp -s "$GENERATED" "$ENVUP_STATE_DIR/git-generated"
 }
 
 @test "Git refuses a backup conflict without changing generated or recorded content" {
@@ -313,6 +314,10 @@ EOF
     _git_write_generated
     local checkout="$ENVUP_HOME"
     export ENVUP_HOME="$TEST_TMP/other-checkout"
+    run _git_write_generated
+    [ "$status" -ne 0 ]
+    # Simulate an independent old checkout that did not have the new ledger.
+    mv "$_ledger" "$TEST_TMP/first-ledger"
     run _git_write_generated
     [ "$status" -eq 0 ]
     cp "$GENERATED" "$TEST_TMP/other-output"

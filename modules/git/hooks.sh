@@ -17,6 +17,9 @@ validate_config() {
             log_error "unsafe generated configuration path: $file"; return 1
         fi
     done
+    local legacy=0
+    _git_generated_owned && legacy=1
+    ownership_claim git "$GIT_GENERATED" generated git-generated "$legacy" || return 1
     if [[ -e "$GIT_GENERATED" ]] && ! _git_generated_owned; then
         bak="$(backup_path "$GIT_GENERATED")"
         backup_available "$bak" || return 1
@@ -63,6 +66,12 @@ _git_write_generated() {
     if ! cp "$tmp" "$record_tmp"; then
         rm -f "$tmp" "$record_tmp"
         return 1
+    fi
+    if [[ -n "${NAME:-}" ]]; then
+        local legacy=0
+        _git_generated_owned && legacy=1
+        ownership_claim git "$GIT_GENERATED" generated git-generated "$legacy" ||
+            { rm -f "$tmp" "$record_tmp"; return 1; }
     fi
     # Unrecorded legacy output and user edits both need a recoverable copy.
     if [[ -e "$GIT_GENERATED" ]] && ! _git_generated_owned; then

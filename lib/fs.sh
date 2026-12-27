@@ -104,10 +104,14 @@ _link() {
     if [[ "${_migrating_parent:-}" == "${dst%/*}" ]] && preview_enabled; then
         log_info "[dry-run] link $dst -> $src after directory migration"; return 0
     fi
-    # Compare the raw target before resolving paths.
+    local same=0
     if [[ -L "$dst" ]] && { [[ "$(readlink "$dst" 2>/dev/null)" == "$src" ]] || paths_same "$dst" "$src"; }; then
-        log_info "already linked: $dst"; return 0
+        same=1
     fi
+    if [[ -n "${NAME:-}" ]]; then
+        ownership_claim "$NAME" "$dst" link "$src" "$same" || return 1
+    fi
+    if (( same )); then log_info "already linked: $dst"; return 0; fi
     if preview_enabled; then
         if [[ -e "$dst" || -L "$dst" ]]; then
             bak="$(backup_path "$dst")"
@@ -127,7 +131,8 @@ _link() {
     mkdir -p "$(dirname "$dst")" || return 1
     if ! ln -s "$src" "$dst"; then
         if [[ -n "${bak:-}" && ! -e "$dst" && ! -L "$dst" ]]; then
-            mv "$bak" "$dst" || log_error "restore $dst from $bak"
+            if mv "$bak" "$dst"; then ownership_write "$dst" || log_error "cannot clear $dst"
+            else log_error "restore $dst from $bak"; fi
         fi
         return 1
     fi
@@ -145,7 +150,8 @@ rollback_links() {
             rm -f "$dst" || { log_error "cannot roll back $dst"; continue; }
         fi
         if [[ -n "$bak" && ! -e "$dst" && ! -L "$dst" ]]; then
-            mv "$bak" "$dst" || log_error "restore $dst from $bak"
+            if mv "$bak" "$dst"; then ownership_write "$dst" || log_error "cannot clear $dst"
+            else log_error "restore $dst from $bak"; fi
         fi
     done
 }
@@ -282,6 +288,14 @@ block_del() {
         fi
         return 1
     }
+    if [[ -e "$file.envup-bak" || -L "$file.envup-bak" ]] ||
+       ! awk -v start="$_BLK_BEGIN" -v end="$_BLK_END" '
+         $0==start { if (inside || done) exit 1; inside=1 }
+         $0==end { if (!inside) exit 1; inside=0; done=1 }
+         END { if (!done || inside) exit 1 }
+       ' "$file"; then
+        log_error "unsafe block or backup collision: $file"; return 1
+    fi
     sed -i.envup-bak "\|^${_BLK_BEGIN}\$|,\|^${_BLK_END}\$|d" "$file" && rm -f "$file.envup-bak" || return 1
     # Replacement must retain the creation record for the eventual uninstall.
     [[ "${3:-}" == keep ]] && return 0
