@@ -23,7 +23,7 @@ can be supplied; linked configuration alone does not mean the workflow is ready.
 ```bash
 git clone --recursive https://github.com/gendu-amd/envup.git
 cd envup
-./envup install --dry-run       # preview the standard selection
+./envup plan                    # preview the standard selection
 ./envup install
 ./envup status
 ./envup doctor
@@ -32,9 +32,9 @@ exec zsh                       # load the config when zsh is available
 
 If cloned without submodules, run `git submodule update --init --recursive`.
 Use `./envup` in the checkout, or `envup` after installing the zsh module.
-The zsh module sets up Oh-My-Zsh, Powerlevel10k, Vi mode and a Bash-to-zsh entry
-block; where permitted it also changes the login shell. Install individual tools
-if you keep another shell, then configure PATH and integrations yourself.
+By default envup leaves the login shell and Bash startup alone and never
+invokes sudo. Use `./envup install zsh --set-shell` for an explicit change
+via chsh. Account restrictions still apply. Upgrade never repeats this request.
 
 Already using envup? Review the [upgrade checklist](docs/guide.md#upgrade-checklist)
 for changes to Git identity, repository ownership checks and offline installs.
@@ -43,15 +43,28 @@ for changes to Git identity, repository ownership checks and offline installs.
 
 | Profile | Contents |
 |---|---|
+| `container` | git, zsh, fzf, ripgrep, fd, jq |
+| `server` | container + tmux, bat, zoxide |
 | `minimal` | zsh, git |
 | `standard` (default) | minimal + terminal, search and CLI tools |
 | `full` | standard + nvim, lazygit, yazi |
 | `macos` | standard + coreutils, GitHub CLI, and uv |
 
 ```bash
+./envup plan -p server nvim
+./envup install nvim --tools-only
+./envup install -p server --config-only
 ./envup install --profile full
 ./envup install nvim tmux       # selected modules only
 ```
+
+`plan` and `install -n` share the same local preview. Use one scope per
+install. Tools-only leaves configuration, plugins and history alone.
+Config-only uses local files and skips tool-only modules. Successful scopes
+accumulate per module. Status, repair and upgrade follow the recorded scope.
+
+An unavailable required tool fails installation (exit 1). Optional gaps and
+missing tools in config-only mode can report `degraded` with exit 0.
 
 A profile plus named modules installs their union. See the [module list](docs/guide.md#profiles-and-modules).
 
@@ -109,7 +122,10 @@ Full `doctor --fix` may fetch missing submodules. Nvim component restoration use
 
 Uninstall removes owned integration, retaining user data, reused tools and backups.
 Clean removes declared disposable caches. Neither automatically restores old config.
-Checkout, package, installer and plugin changes have separate recovery boundaries.
+Use `./envup restore git -n` to review recovery, then `./envup restore git`
+to copy back the first original, even after uninstall. Backups stay in place.
+Replaced files, damaged backups and unproven v0.2 originals are reported as
+conflicts (exit 1). Restore leaves tools, account settings and the checkout alone.
 
 ## Reference
 

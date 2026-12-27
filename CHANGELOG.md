@@ -5,6 +5,15 @@ All notable changes to envup are documented here. The project follows
 
 ## [Unreleased]
 
+- Preview installations with `plan` and choose `--tools-only` or `--config-only`.
+  Remember successful scopes for status, repair, upgrade and uninstall.
+- Preserve first originals and add `restore` for verified configuration recovery,
+  including after uninstall. Older installations may lack recovery evidence.
+- Add `container` and `server` profiles. Leave sudo, login shells and Bash startup
+  alone by default. Request a Zsh login explicitly with `--set-shell`.
+- Fail when a required executable cannot be supplied. Report missing optional
+  components and missing tools in config-only mode as degraded.
+
 ## [0.2.0] - 2026-12-27
 
 ### Highlights

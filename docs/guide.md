@@ -5,7 +5,9 @@
 ## Commands
 
 ```text
-envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
+envup plan [-p PROFILE] [--tools-only | --config-only] [--tools reuse|locked] [--set-shell] [MODULE...]
+envup install [-p PROFILE] [-n] [--tools-only | --config-only] [--tools reuse|locked] [--set-shell] [MODULE...]
+envup restore [-n] (--all | MODULE...)
 envup uninstall [-n] (--all | MODULE...)
 envup upgrade [-p PROFILE] [--ref TAG] [--tools reuse|locked] [-n] [-k]
 envup status [--json]
@@ -19,7 +21,22 @@ envup version
 
 Run `envup <command> --help` for all options.
 
-- Use `-n`, `--dry-run` or `ENVUP_DRY_RUN=1` with install, uninstall,
+- `plan` is the same preview as `install -n`. Both inspect local capabilities,
+  provider candidates, backup paths and conflicts. Remote versions may still
+  be unknown. Install shows this plan and rechecks destinations before writing.
+- `install nvim --tools-only` supplies a runnable editor. It leaves configuration,
+  plugins, language tools and shell history alone. The fd and bat modules can
+  add command aliases in the local binary directory.
+- `install -p server --config-only` uses local configuration and available plugin
+  links without provisioning tools, fetching submodules or importing history.
+  It skips pure tool modules. The two scope flags are mutually exclusive.
+  `--tools reuse|locked` selects a version policy independently.
+- Each successful install adds its scope to the module's management record.
+  Doing the two halves separately does not run full-install hooks on the second
+  invocation. The resulting `both` scope allows full maintenance on upgrade.
+  `status --json` shows `scope` as `tools`, `config`, or `both` for installed modules.
+  Older rows imply `both`. Inspection leaves the manifest unchanged.
+- Use `-n`, `--dry-run` or `ENVUP_DRY_RUN=1` with install, uninstall, restore,
   upgrade, adopt, clean, doctor --fix and clangd sync/clean. Preview leaves
   managed files, backups, logs, caches and install records unchanged. It can
   still inspect local commands and Docker mounts. `doctor --fix -n` reports
@@ -31,7 +48,7 @@ Run `envup <command> --help` for all options.
   With `--keep-going` it retries installation from the current checkout and
   still reports failure. This policy does not isolate third-party processes
   or a remote Docker daemon from the network.
-- In `uninstall` and `clean`, use either `--all` or module names. Mixing
+- In `uninstall`, `restore` and `clean`, use either `--all` or module names. Mixing
   them fails before any removal. Uninstall validates the entire selection
   first. Use `uninstall --all` for all installed modules. Plain `clean`
   still considers every module's declared caches.
@@ -41,9 +58,10 @@ Run `envup <command> --help` for all options.
   destinations (including nested links), and missing required link sources
   in this selection are rejected before installation; dry-run uses the same checks.
 - A module ends as `ok`, `degraded`, `skipped`, or `failed`. Degraded means
-  configuration is linked but the requested tool is unavailable, or the tool
+  a config-only install lacks a usable command, or the tool
   works with an incomplete selected component set. Skipped means not applicable.
   A zero install exit status can include degraded modules; inspect the result.
+  An unsatisfied required tool fails a tools-only or full install with exit 1.
   Provider errors (such as download, checksum, extraction, or write failures)
   make installation fail unless a later route supplies a verified tool.
   Manual instructions do not erase earlier errors. A required dependency
@@ -116,7 +134,9 @@ Run `envup <command> --help` for all options.
 
 | Profile | Contents | Intended use |
 |---|---|---|
-| `minimal` | zsh, git | containers and bare servers |
+| `container` | git, zsh, fzf, ripgrep, fd, jq | small interactive containers |
+| `server` | container + tmux, bat, zoxide | remote terminal work |
+| `minimal` | zsh, git | shell and version control |
 | `standard` | minimal + terminal and search tools | default workstation/server setup |
 | `full` | standard + nvim, lazygit, yazi | complete terminal IDE |
 | `macos` | standard + coreutils, gh, uv | Mac development with Homebrew |
@@ -326,18 +346,40 @@ checks cached components without restore/sync or deleting incomplete caches.
 These controls cover envup startup/install; manually invoked plugin commands
 and private overrides retain their own behavior.
 
-The Bash-to-zsh entry block installed by the zsh module requires a real `~/.bashrc` file. Envup
-preserves existing rc symlinks and reports an error rather than appending through
-them; keep the shell entry in your own configuration or migrate the rc file first.
+Envup uses existing privileges and user-space providers by default. It does
+not probe sudo, write /etc/shells or add a Bash-to-Zsh block. Use
+`envup install zsh --set-shell` to request chsh. The flag requires a full
+installation including Zsh and is never replayed by upgrade. A recognized
+legacy Bash block can be removed without touching surrounding user lines.
 
-Git records its generated defaults in the machine state directory. Reinstalling
-backs up an existing unrecorded or edited `~/.gitconfig.envup`; uninstall removes
-only output that still exactly matches that record. Legacy output without a record
-is preserved. Keep settings you want to retain in `~/.gitconfig.local`.
+Git retains `~/.gitconfig.local` and verifies generated defaults against its
+machine-local copy. Move private edits out of managed files before retrying.
 
-For example, copy `modules/tmux/files/hosts/example.conf.template` to the current
-hostname and rerun `envup install tmux`. Keep credentials and throwaway settings
-only in the private layer outside the repository.
+To share a machine-specific tmux setting, copy
+`modules/tmux/files/hosts/example.conf.template` to the current hostname and
+rerun `envup install tmux`. Keep credentials in the private layer.
+
+### Restoring configuration
+
+The operation lock protects `$ENVUP_STATE_DIR/ownership.tsv`. It records the
+first original, its backup and evidence for each managed target. Keep this file
+and the backups. A failed module attempts to unwind its new links. Inspect the
+reported files before retrying. Completed modules and tool or plugin changes
+can remain in place.
+
+Use `./envup restore --all -n` to inspect recovery, including uninstalled
+modules. Run again without `-n` to copy originals back and remove verified
+additions where nothing existed before. Backups remain available. Successful
+targets leave management. After a module's configuration is fully restored,
+its tool scope remains if previously selected. Uninstalled modules stay
+uninstalled. Use the checkout CLI if removing Zsh also removes the PATH link.
+
+Restore returns 1 on conflicts and keeps the affected records for retry.
+Preserve user replacements, changed generated files or private directory
+contents before retrying. Return missing or damaged backups to their recorded
+locations. Existing v0.2 links can still be maintained, but envup cannot infer
+their originals from timestamps. There is no force option. Restore does not
+reverse package, account, checkout, editor cache or history changes.
 
 ## Environment variables
 
@@ -434,7 +476,9 @@ envup doctor --fix                  # repair managed parts and check again
 envup upgrade --tools reuse         # fast-forward checkout; reinstall recorded modules
 envup uninstall git --dry-run       # preview removal
 envup uninstall git                 # remove managed integration; retain user data
-envup log                          # latest operation log
+envup restore git -n                # inspect originals and conflicts
+envup restore git                   # also works after uninstall
+envup log                           # latest operation log
 ```
 
 For a first lifecycle check, install Git alone. Set `user.name`, `user.email`

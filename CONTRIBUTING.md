@@ -14,7 +14,7 @@ environments remain owned by the user or project.
 A successful command does not prove complete capability or platform coverage:
 inspect module results and the [guide's acceptance limits](docs/guide.md#functional-and-platform-acceptance).
 
-- Keep the existing profiles and CLI defaults. A profile selects tools, not a
+- Keep the existing profiles and the standard default. A profile selects tools, not a
   mandatory operating system or login shell. Reuse an existing runnable tool
   that satisfies the module's version requirement. `versions.lock` selects
   GitHub release versions, not versions supplied by every provider.
@@ -124,11 +124,14 @@ Pin GitHub versions in `versions.lock` unless compatibility requires `GH_TAG`.
 
 `meta.sh` must contain data only. Optional `hooks.sh` may define
 `pre_install`, `post_install`, `pre_uninstall`, `post_uninstall`, or `verify`.
+Use `prepare_tool` only for read-only provider selection. `plan_actions`
+describes extra effects without executing them. Guard side effects in
+installation hooks with the current `scope` (tools, config or both).
 An optional `validate_config` hook checks configuration destinations before
 any selected module starts installation or repair, including in preview. It
 must be read-only and work without the tool installed. Validate again before
 writing if the destination could have changed.
-An optional `prepare_config` hook prepares local configuration before
+An optional `prepare_config` hook prepares local configuration after tool provisioning, before
 `pre_install` and during repair of installed modules. It must be idempotent,
 support dry-run and perform no downloads or tool installation. Module loading
 clears hooks before the next module; ordinary health checks do not call it.
@@ -142,8 +145,8 @@ for a broken check. Print a short reason; never install or fetch from this hook.
 - Preserve existing files with `safe_link`; remove only links accepted by
   `unlink_safe`.
 - Every operation must support dry-run and avoid interactive prompts.
-- `degraded` is valid when config is usable but the tool cannot be installed;
-  reserve `failed` for actual breakage.
+- Missing required tools fail full and tools-only installs. Use `degraded`
+  for incomplete optional components or unavailable tools in config-only mode.
 - Keep Bash 4.0 compatibility. In particular, an empty array under old Bash and
   `set -u` must use `${array[@]+"${array[@]}"}` when expanded. Optional positional
   arguments also need `${1+"$@"}`: Bash 4.0 rejects an empty `"$@"` under `set -u`.

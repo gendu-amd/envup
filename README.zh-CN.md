@@ -22,7 +22,7 @@ Root 和网络不是必需条件，但可用 provider 决定能安装哪些工�
 ```bash
 git clone --recursive https://github.com/gendu-amd/envup.git
 cd envup
-./envup install --dry-run       # 预览默认 standard 组合
+./envup plan                    # 预览默认 standard 组合
 ./envup install
 ./envup status
 ./envup doctor
@@ -31,22 +31,36 @@ exec zsh                       # zsh 可用后加载配置
 
 克隆时未带子模块，先运行 `git submodule update --init --recursive`。
 仓库内用 `./envup`；安装 zsh 模块后也可直接用 `envup`。
-zsh 模块配置 Oh-My-Zsh、Powerlevel10k、Vi 模式及 Bash 转入 zsh 的接入块，
-有权限时还会修改登录 shell。保留其它 shell 时单独安装工具，自行接通 PATH 和集成。
+默认不调用 sudo，不改登录 Shell，也不在 Bash 启动文件中新增跳转。
+如需切换，完整安装时运行 `./envup install zsh --set-shell`。
+命令通过 chsh 请求修改，受账号权限限制，升级时不会重复执行。
 
 ## 选择工具
 
 | Profile | 内容 |
 |---|---|
+| `container` | git、zsh、fzf、ripgrep、fd、jq |
+| `server` | container 加 tmux、bat、zoxide |
 | `minimal` | zsh、git |
 | `standard`（默认） | minimal + 终端、搜索与 CLI 工具 |
 | `full` | standard + nvim、lazygit、yazi |
 | `macos` | standard + coreutils、GitHub CLI 和 uv |
 
 ```bash
+./envup plan -p server nvim
+./envup install nvim --tools-only
+./envup install -p server --config-only
 ./envup install --profile full
 ./envup install nvim tmux       # 只选指定模块
 ```
+
+`plan` 与 `install -n` 共用本地预览。两个范围参数互斥。
+只装工具时保留现有配置，不下载编辑器插件、不导入历史。
+只部署配置时使用本地文件，跳过纯工具模块。成功范围按模块合并，
+本次只做请求的操作，后续检查、修复和升级沿用已记录的范围。
+
+缺少必需工具且无法提供时安装返回 1。可选能力缺失或只部署配置时缺少工具，
+会标记 `degraded`，命令仍可返回 0。
 
 同时指定 profile 和模块时安装两者的并集。[完整模块列表](docs/guide.md#profiles-and-modules)。
 
@@ -115,7 +129,9 @@ Nvim 组件恢复用 `envup install nvim`；`clean nvim` 保留插件和语言�
 
 卸载只撤销拥有的接入，保留用户数据、复用工具和备份。
 Clean 只清声明的可丢弃缓存，两者都不自动恢复旧配置。
-Checkout、系统包、安装器和插件变更各有恢复边界。
+卸载后仍可用 `./envup restore git -n` 预览，确认后运行 `./envup restore git`
+从首次备份复制原件。备份保留。用户替换的文件、损坏的备份和无法证明原状的
+v0.2 目标会报告冲突并返回 1。恢复不回退软件包、仓库或账号设置。
 
 ## 完整参考
 
