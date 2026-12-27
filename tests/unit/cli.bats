@@ -76,6 +76,15 @@ INNER
 }
 EOF
     } > "$ENVUP_HOME/lib.sh"
+    cp "$ENVUP_HOME/envup" "$TEST_TMP/outer"
+    ENVUP_TOOL_POLICY=locked run "$ENVUP_HOME/envup" upgrade
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'selected CLI: install --tools locked fixture; policy=locked'* ]]
+    cp "$TEST_TMP/outer" "$ENVUP_HOME/envup"
+    ENVUP_TOOL_POLICY=locked run "$ENVUP_HOME/envup" upgrade --tools reuse
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'selected CLI: install fixture; policy=reuse'* ]]
+    cp "$TEST_TMP/outer" "$ENVUP_HOME/envup"
     run "$ENVUP_HOME/envup" upgrade --tools locked
     [ "$status" -eq 0 ]
     [[ "$output" == *'selected CLI: install --tools locked fixture; policy=locked'* ]]
@@ -482,6 +491,7 @@ SH
     run "$ENVUP_HOME/envup" doctor --module cfg
     [ "$status" -eq 0 ]
     [[ "$output" == *"component missing"* ]]
+    [[ "$output" == *"1 degraded module(s): cfg"* ]]
     [[ "$output" != *"starts working the moment the tool exists"* ]]
     run "$ENVUP_HOME/envup" status
     [[ "$output" == *"component missing"* ]]
@@ -714,4 +724,62 @@ _parser_opts() {
     (.modules | map(select(.name=="old"))[0] | .installed and .version=="") and
     (.modules | map(select(.name=="current"))[0] | .provider=="" and .version=="2.0"
     and .installed_tool.path==$p and .installed_tool.source_revision=="rev")' "$TEST_TMP/data"
+}
+
+@test "uninstall validates every target before any hook and rejects ambiguous scope" {
+    mk_module fixture
+    printf 'pre_uninstall() { touch "$HOME/hook"; }\n' > "$ENVUP_HOME/modules/fixture/hooks.sh"
+    manifest_add fixture
+    for args in 'fixture typo' 'typo' '--all fixture' 'fixture --all -n'; do
+        run "$ENVUP_HOME/envup" uninstall $args
+        [ "$status" -ne 0 ]
+        [[ "$output" != *"uninstall complete"* ]]
+        [ ! -e "$HOME/hook" ]
+        manifest_has fixture
+    done
+    run "$ENVUP_HOME/envup" uninstall fixture fixture
+    [ "$status" -eq 0 ]
+    [ -f "$HOME/hook" ]
+    [ "$(grep -c '==>.*fixture.*uninstall' <<<"$output")" -eq 1 ]
+}
+
+@test "clean rejects mixed all and explicit targets before deleting caches" {
+    mk_module cache
+    echo 'CLEAN_PATHS=("$HOME/.cache/file")' >> "$ENVUP_HOME/modules/cache/meta.sh"
+    mkdir -p "$HOME/.cache"
+    touch "$HOME/.cache/file"
+    for args in 'cache --all' '--all cache'; do
+        run "$ENVUP_HOME/envup" clean $args
+        [ "$status" -ne 0 ]
+        [ -f "$HOME/.cache/file" ]
+    done
+}
+
+@test "a second active checkout cannot reassign the manifest with a partial install" {
+    mk_module fixture
+    echo 'DESCRIPTION=fixture' >> "$ENVUP_HOME/modules/fixture/meta.sh"
+    mkdir -p "$TEST_TMP/original"
+    touch "$TEST_TMP/original/envup"
+    manifest_add fixture
+    manifest_set_root "$TEST_TMP/original"
+    for action in install uninstall upgrade; do
+        run "$ENVUP_HOME/envup" "$action" fixture
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"another checkout"* ]]
+        [ "$(manifest_root)" = "$TEST_TMP/original" ]
+        manifest_has fixture
+    done
+    manifest_remove fixture
+    run "$ENVUP_HOME/envup" install fixture
+    [ "$status" -eq 0 ]
+    [ "$(manifest_root)" = "$ENVUP_HOME" ]
+}
+
+@test "an invalid inherited tool policy fails before updating or installing" {
+    for action in install upgrade; do
+        ENVUP_TOOL_POLICY=bad run "$ENVUP_HOME/envup" "$action" -n git
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"ENVUP_TOOL_POLICY"* ]]
+        [[ "$output" != *"git pull"* ]]
+    done
 }

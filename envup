@@ -67,11 +67,11 @@ envup_version() {
 
 # ---- install -------------------------------------------------------------
 cmd_install() {
-    local profile=""; local -a mods=()
+    local profile="" policy="${ENVUP_TOOL_POLICY:-reuse}"; local -a mods=()
     while (($#)); do case "$1" in
         -p|--profile) profile="${2:-}"; [[ -n "$profile" ]] || { log_error "--profile needs a name"; return 1; }; shift 2 ;;
         -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
-        --tools) case "${2:-}" in reuse|locked) export ENVUP_TOOL_POLICY="$2";; *) log_error "--tools needs reuse or locked"; return 1;; esac; shift 2 ;;
+        --tools) policy="${2:-}"; [[ -n "$policy" ]] || { log_error "--tools needs reuse or locked"; return 1; }; shift 2 ;;
         -h|--help) cat <<EOF
 Usage: envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
   No args        install the 'standard' profile
@@ -84,6 +84,7 @@ EOF
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
+    set_tool_policy "$policy" || return 1
     operation_begin install || return 1
 
     local -a want=()
@@ -98,6 +99,7 @@ EOF
     local -A requires=() results=()
     build_install_plan "${want[@]}" || return 1
     authoring_main "${order[@]}" || return 1
+    validate_config_targets "${order[@]}" || return 1
     log_info "install order: ${order[*]}"
 
     # Install each selected module's declared SELF_DEPS that are missing, up
@@ -179,10 +181,13 @@ cmd_uninstall() {
     while (($#)); do case "$1" in
         --all) all=1; shift ;;
         -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
-        -h|--help) echo "Usage: envup uninstall [--all] [-n] MODULE..."; return 0 ;;
+        -h|--help) echo "Usage: envup uninstall [-n] (--all | MODULE...)"; return 0 ;;
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
+    if (( all && ${#mods[@]} )); then
+        log_error "choose --all or name modules, not both"; return 1
+    fi
     operation_begin uninstall || return 1
 
     (( all == 1 )) && mapfile -t mods < <(manifest_list)
@@ -190,9 +195,16 @@ cmd_uninstall() {
 
     # Uninstall only the requested set (deps are NOT pulled in — removing atuin
     # must not remove zsh).
-    local m fail=()
+    local m
+    local -a fail=() targets=()
+    local -A seen=()
     for m in "${mods[@]}"; do
-        module_exists "$m" || { log_warn "no such module: $m"; continue; }
+        module_exists "$m" || { log_error "no such module: $m"; return 1; }
+        [[ -z "${seen[$m]:-}" ]] || continue
+        seen[$m]=1
+        targets+=("$m")
+    done
+    for m in "${targets[@]}"; do
         if run_module_hook "$m" uninstall; then
             if ! preview_enabled && ! manifest_remove "$m"; then fail+=("$m"); fi
         else fail+=("$m"); fi
@@ -204,12 +216,12 @@ cmd_uninstall() {
 
 # ---- upgrade -------------------------------------------------------------
 cmd_upgrade() {
-    local keep=0 ref="" policy=reuse; local -a fwd=()
+    local keep=0 ref="" policy="${ENVUP_TOOL_POLICY:-reuse}"; local -a fwd=()
     while (($#)); do case "$1" in
         -n|--dry-run) export ENVUP_DRY_RUN=1; shift ;;
         -k|--keep-going) keep=1; shift ;;
         -r|--ref) ref="${2:-}"; [[ -n "$ref" ]] || { log_error "--ref needs a tag or branch"; return 1; }; shift 2 ;;
-        --tools) policy="${2:-}"; case "$policy" in reuse|locked) ;; *) log_error "--tools needs reuse or locked"; return 1;; esac; shift 2 ;;
+        --tools) policy="${2:-}"; [[ -n "$policy" ]] || { log_error "--tools needs reuse or locked"; return 1; }; shift 2 ;;
         # The guard is not decoration: `shift 2` with one argument left fails
         # *without shifting*, and `while (($#))` then spins forever.
         -p|--profile) [[ -n "${2:-}" ]] || { log_error "--profile needs a name"; return 1; }
@@ -225,14 +237,15 @@ Usage: envup upgrade [-n] [-k] [-r REF] [-p PROFILE] [--tools reuse|locked] [MOD
   --tools POLICY reuse compatible tools (default), or match GitHub release pins
 EOF
             return 0 ;;
+        -*) log_error "unknown option: $1"; return 1 ;;
         *) fwd+=("$1"); shift ;;
     esac; done
+    set_tool_policy "$policy" || return 1
     operation_begin upgrade || return 1
 
     # upgrade_source reports its own reason — see lib/upgrade.sh, which knows
     # the failures this repo's design actually produces (a config edited
     # through its symlink, a HEAD left detached by an earlier --ref).
-    export ENVUP_TOOL_POLICY="$policy"
     local ok=1
     upgrade_source "$ref" || {
         ok=0
@@ -385,13 +398,10 @@ cmd_clean() {
              tgt+=("$m"); shift ;;
         *)   if module_exists "$1"; then tgt+=("$1"); else log_error "no module: $1"; return 1; fi; shift ;;
     esac; done
-    # --all used to be `tgt=()`, which cleared whatever had been parsed *before*
-    # it — so `clean nvim --all` and `clean --all nvim` did different things.
-    # Resolving after the loop makes the result independent of argument order.
-    if (( all )); then
-        (( ${#tgt[@]} )) && log_warn "--all overrides the module list (${tgt[*]})"
-        mapfile -t tgt < <(modules_available)
-    elif (( ${#tgt[@]} == 0 )); then
+    if (( all && ${#tgt[@]} )); then
+        log_error "choose --all or name modules, not both"; return 1
+    fi
+    if (( ${#tgt[@]} == 0 )); then
         mapfile -t tgt < <(modules_available)
     fi
     operation_begin clean || return 1
@@ -471,7 +481,7 @@ envup — your dev environment on any machine
 
 Usage: envup <command> [options]
   install    [-p PROFILE] [-n] [MODULE...]   Install profile / modules
-  uninstall  [--all] [-n] MODULE...          Remove module symlinks
+  uninstall  [-n] (--all | MODULE...)        Remove module symlinks
   upgrade    [-n] [-k] [-p PROFILE]          git pull + reinstall
   status     [--json]                        Show the real state of each module
   doctor     [--fix] [-n] [--authoring]      Health-check this machine

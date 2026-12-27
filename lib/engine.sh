@@ -34,7 +34,7 @@ _engine_load() {
     # A hook left behind by a previously loaded module would silently run for
     # this one. envup installs modules sequentially in one process, so this is
     # not hypothetical.
-    unset -f prepare_config pre_install post_install pre_uninstall post_uninstall verify check_health
+    unset -f validate_config prepare_config pre_install post_install pre_uninstall post_uninstall verify check_health
 
     [[ -f "$dir/meta.sh" ]] || { log_error "[$mod] no meta.sh"; return 1; }
     # shellcheck source=/dev/null
@@ -198,6 +198,20 @@ _engine_hook() {
     declare -F "$1" >/dev/null || return 0
     log_debug "[$NAME] hook: $1"
     "$1"
+}
+
+# Validate all module-specific destinations before the first module writes.
+# Call read-only validators only. Preparation may copy or move user files.
+validate_config_targets() {
+    local m
+    for m in ${1+"$@"}; do
+        module_exists "$m" || continue  # doctor removes orphan records separately
+        [[ -f "$ENVUP_HOME/modules/$m/hooks.sh" ]] || continue
+        ( _engine_load "$m" && _engine_hook validate_config ) || {
+            log_error "[$m] configuration preflight failed"; return 1
+        }
+    done
+    return 0
 }
 
 # _engine_record <state> — write the manifest row. Done here rather than in the

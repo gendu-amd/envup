@@ -1504,3 +1504,21 @@ EOF
     grep -q '"<C-k>"' "$(MAPPINGS)"
     grep -q '"<C-l>"' "$(MAPPINGS)"
 }
+
+@test "a foreign Nvim directory stops repair before changing earlier modules even without a recorded root" {
+    nvim_deploy_fixture
+    mkdir -p "$TEST_TMP/foreign" "$XDG_CONFIG_HOME" "$ENVUP_HOME/modules/git"
+    ln -s "$TEST_TMP/foreign" "$XDG_CONFIG_HOME/nvim"
+    printf 'NAME=git\nDESCRIPTION=fixture\nLINKS=("modules/git/meta.sh:$HOME/.gitconfig")\n' > "$ENVUP_HOME/modules/git/meta.sh"
+    echo private > "$HOME/.gitconfig"
+    manifest_add git
+    manifest_add nvim
+    for args in '--fix -n' '--fix'; do
+        run doctor_main $args
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"nvim config points outside this checkout"* ]]
+        [ ! -L "$HOME/.gitconfig" ]
+        [ "$(cat "$HOME/.gitconfig")" = private ]
+        [ ! -e "$ENVUP_BACKUP_DIR" ]
+    done
+}

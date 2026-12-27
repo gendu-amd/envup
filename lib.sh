@@ -8,9 +8,11 @@ _ENVUP_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib"
 
 # shellcheck source=lib/log.sh
 source "$_ENVUP_LIB/log.sh"
+# shellcheck source=lib/state.sh
+source "$_ENVUP_LIB/state.sh"
 # shellcheck source=lib/caps.sh
 source "$_ENVUP_LIB/caps.sh"
-# log.sh cannot decide whether HOME is shared until caps.sh has inspected it.
+# State paths depend on the host and filesystem detected by caps.sh.
 # Scope machine-local state now, before any later library derives paths from it.
 _envup_state_scope "$ENVUP_HOST" "$ENVUP_HOME_SHARED"
 # shellcheck source=lib/fs.sh

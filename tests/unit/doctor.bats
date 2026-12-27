@@ -93,7 +93,8 @@ LINKS=("files/thing:$HOME/.thing")'
     manifest_add srv; manifest_set_root "$ENVUP_HOME"
     run doctor_main
     [ "$status" -eq 0 ]
-    [[ "$output" == *degraded* ]]
+    [[ "$output" == *"1 degraded module(s): srv"* ]]
+    [[ "$output" != *"machine is healthy"* ]]
     [[ "$output" == *"note(s)"* ]]
 }
 
@@ -230,4 +231,21 @@ LINKS=("files/thing:$HOME/.thing")'
     run doctor_main --authoring
     [ "$status" -ne 0 ]
     [[ "$output" == *"missing DESCRIPTION"* ]]
+}
+
+@test "doctor refuses a second active checkout before repairing any selected link" {
+    mk_installed
+    local old="$TEST_TMP/original"
+    mkdir -p "$old/files"
+    touch "$old/envup" "$old/files/thing"
+    ln -sf "$old/files/thing" "$HOME/.thing"
+    manifest_set_root "$old"
+    for args in '--fix -n' '--fix' '--fix --module cfg'; do
+        run doctor_main $args
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"another checkout"* ]]
+        [ "$(readlink "$HOME/.thing")" = "$old/files/thing" ]
+        [ "$(manifest_root)" = "$old" ]
+        [ ! -e "$ENVUP_BACKUP_DIR" ]
+    done
 }

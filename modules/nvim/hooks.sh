@@ -12,14 +12,35 @@ pre_install() {
     esac
 }
 
-prepare_config() {
-    local dst="${XDG_CONFIG_HOME:-$HOME/.config}/nvim" bak="" stage private
+validate_config() {
+    local dst="${XDG_CONFIG_HOME:-$HOME/.config}/nvim" bak private
     [[ -d "$dst" && ! -L "$dst" ]] && return 0
     if [[ -L "$dst" ]] && ! paths_same "$dst" "$ENVUP_HOME/modules/nvim/files"; then
         log_error "nvim config points outside this checkout: $dst"
         log_hint "move the directory link aside and preserve your local.lua before retrying"
         return 1
     fi
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        bak="$(backup_path "$dst")"
+        if [[ -e "$bak" || -L "$bak" ]]; then
+            log_error "backup already exists: $bak"; return 1
+        fi
+    fi
+    if [[ -L "$dst" ]]; then
+        for private in local.lua envup.json; do
+            [[ -e "$dst/$private" || -L "$dst/$private" ]] || continue
+            if [[ ! -f "$dst/$private" || ! -r "$dst/$private" ]]; then
+                log_error "cannot preserve nvim $private: $dst/$private"; return 1
+            fi
+        done
+    fi
+    return 0
+}
+
+prepare_config() {
+    local dst="${XDG_CONFIG_HOME:-$HOME/.config}/nvim" bak="" stage private
+    [[ -d "$dst" && ! -L "$dst" ]] && return 0
+    validate_config || return 1
     if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then
         log_info "[dry-run] prepare real nvim config directory: $dst"
         return 0

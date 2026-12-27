@@ -108,6 +108,14 @@ _ghr_pin() {
     awk -v m="$1" '$1 == m && $2 != "" { print $2; hit = 1; exit } END { exit !hit }' "$f"
 }
 
+# Resolve the CLI override and environment default before any source update.
+set_tool_policy() {
+    case "$1" in
+        reuse|locked) export ENVUP_TOOL_POLICY="$1" ;;
+        *) log_error "--tools needs reuse or locked (ENVUP_TOOL_POLICY)"; return 1 ;;
+    esac
+}
+
 # Resolve version policy without invoking providers or changing the machine.
 _engine_tool_policy() {
     _ENG_ROUTES=("${PROVIDERS[@]+"${PROVIDERS[@]}"}")

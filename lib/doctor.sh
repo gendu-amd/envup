@@ -3,6 +3,7 @@
 # --authoring checks module contracts without repairing the machine.
 # Issues fail the command; incomplete optional capabilities are notes.
 
+_DOC_DEGRADED=()
 _DOC_ISSUES=0
 _DOC_NOTES=0
 _DOC_REPO_MOVED=0
@@ -189,7 +190,7 @@ _doctor_modules() {
 
         case "$state" in
             ok)       log_success "[$m] ok${detail:+ ($detail)}" ;;
-            degraded)
+            degraded) _DOC_DEGRADED+=("$m")
                       # Not installed here is a designed outcome on a locked-down
                       # box. Installed-but-unrunnable is not: something put a
                       # binary on this machine that cannot execute on it.
@@ -216,7 +217,7 @@ _doctor_modules() {
 # usable configuration does not make a failed write successful.
 _doctor_pass() {
     local fix="$1"; shift
-    _DOC_ISSUES=0; _DOC_NOTES=0; _DOC_REPO_MOVED=0
+    _DOC_ISSUES=0; _DOC_NOTES=0; _DOC_REPO_MOVED=0; _DOC_DEGRADED=()
     (( $# )) || _doctor_repo "$fix"
     _doctor_modules "$fix" ${1+"$@"}
     if (( fix && _DOC_REPO_MOVED && ! _DOC_FIX_FAILURES )); then
@@ -260,15 +261,24 @@ EOF
         return $?
     fi
 
-    # --fix rebuilds links and drops manifest orphans, so this run has to leave
-    # the same record every other machine-changing command leaves. A plain
-    # health check logs too — a diagnosis is worth keeping next to the repair.
-    if (( fix )) && preview_enabled; then
-        log_info "[dry-run] inspecting only, no repairs will be applied"
-        fix=0
+    if (( fix )); then
+        operation_begin doctor || return 1
+        local -a targets=()
+        if (( ${#only[@]} )); then
+            for m in "${only[@]}"; do
+                if manifest_has "$m"; then targets+=("$m"); fi
+            done
+        else
+            mapfile -t targets < <(manifest_list)
+        fi
+        validate_config_targets "${targets[@]+"${targets[@]}"}" || return 1
+        if preview_enabled; then
+            log_info "[dry-run] inspecting only, no repairs will be applied"
+            fix=0
+        fi
+    else
+        log_init doctor || return 1
     fi
-    if (( fix )); then operation_begin doctor || return 1
-    else log_init doctor || return 1; fi
 
     _DOC_ISSUES=0; _DOC_NOTES=0; _DOC_FIX_FAILURES=0
     _doctor_env
@@ -282,12 +292,16 @@ EOF
     _DOC_NOTES=$((_DOC_NOTES + env_notes))
 
     echo
+    if (( ${#_DOC_DEGRADED[@]} )); then
+        log_warn "doctor: ${#_DOC_DEGRADED[@]} degraded module(s): ${_DOC_DEGRADED[*]} ($_DOC_NOTES note(s) above)"
+    fi
     if (( _DOC_ISSUES || _DOC_FIX_FAILURES )); then
         (( _DOC_FIX_FAILURES )) && log_error "doctor: $_DOC_FIX_FAILURES repair(s) failed"
         log_error "doctor: $_DOC_ISSUES issue(s), $_DOC_NOTES note(s)"
         (( fix )) || log_hint "repair what can be repaired: envup doctor --fix"
         return 1
     fi
+    (( ${#_DOC_DEGRADED[@]} )) && return 0
     if (( _DOC_NOTES )); then
         log_success "doctor: this machine is healthy ($_DOC_NOTES note(s) above)"
     else
