@@ -106,12 +106,27 @@ _upgrade_source_result() {
     fi
 }
 
-# upgrade_source [ref] — move the checkout forward. 0 on success, 1 on failure
+# Refuse to hand a partial installation to a CLI that would reinstall it
+# with both scopes. Preview only inspects locally available revisions.
+_upgrade_check_scopes() {
+    local ref="$1" schema
+    [[ -n "$ref" ]] || return 0
+    _manifest_rows | awk -F '\t' '$9=="tools" || $9=="config" {partial=1} END {exit !partial}' || return 0
+    schema="$(git -C "$ENVUP_HOME" show "$ref:lib/manifest.sh" 2>/dev/null |
+        sed -n 's/^ENVUP_MANIFEST_SCHEMA=\([0-9]*\)$/\1/p')"
+    if [[ ! "$schema" =~ ^[0-9]+$ ]] || (( schema < 4 )); then
+        log_error "cannot verify installation scope support in '$ref'; keeping the current checkout"
+        return 1
+    fi
+}
+
+# upgrade_source [ref] — move the checkout forward. 2 blocks even --keep-going.
 # with the reason already reported. Honours ENVUP_DRY_RUN.
 upgrade_source() {
     local ref="${1:-}"
 
     if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then
+        _upgrade_check_scopes "$ref" || return 2
         if [[ -n "$ref" ]]; then log_info "[dry-run] would: git fetch --tags && git checkout $ref"
         else log_info "[dry-run] would: git pull --ff-only --no-recurse-submodules"; fi
         return 0
@@ -129,6 +144,7 @@ upgrade_source() {
             log_error "fetch for '$ref' failed"
             _upgrade_source_result "$before"; return 1
         fi
+        _upgrade_check_scopes "$ref" || return 2
         if ! git -C "$ENVUP_HOME" checkout "$ref"; then
             log_error "checkout of '$ref' failed"
             _upgrade_dirty || {
@@ -164,6 +180,7 @@ upgrade_modules() {
     # through its symlink, a HEAD left detached by an earlier --ref).
     local ok=1
     upgrade_source "$ref" || {
+        [[ $? != 2 ]] || return 1
         ok=0
         [[ $keep == 1 ]] || { log_hint "use --keep-going to reinstall with the current source"; return 1; }
     }

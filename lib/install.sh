@@ -71,7 +71,12 @@ install_modules() {
         scopes[$m]="${requested:-both}"
         if [[ "${_ENVUP_UPGRADE_OWNER:-}" == "$PPID" ]]; then
             scopes[$m]="$(manifest_get "$m" scope)"
-            scopes[$m]="${scopes[$m]:-both}"
+            # Only an explicit addition can opt into new configuration.
+            # Dependencies absent from the manifest supply executables only.
+            if [[ -z "${scopes[$m]}" ]]; then
+                if [[ " ${want[*]} " == *" $m "* ]]; then scopes[$m]=both
+                else scopes[$m]=tools; fi
+            fi
         fi
         if [[ "${scopes[$m]}" == config && -z "$(module_meta "$m" LINKS)" ]]; then
             log_info "[$m] skipped: no configuration"; continue
