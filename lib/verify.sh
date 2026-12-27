@@ -119,9 +119,13 @@ set_tool_policy() {
 
 # Resolve version policy without invoking providers or changing the machine.
 _engine_tool_policy() {
-    _ENG_ROUTES=("${PROVIDERS[@]+"${PROVIDERS[@]}"}")
-    _ENG_TARGET_VERSION=""
     local p pin
+    _ENG_ROUTES=()
+    for p in "${PROVIDERS[@]+"${PROVIDERS[@]}"}"; do
+        # Vendor installers can append to arbitrary startup files.
+        [[ "${scope:-both}" == tools && "${p%%:*}" == script ]] || _ENG_ROUTES+=("$p")
+    done
+    _ENG_TARGET_VERSION=""
     case "${ENVUP_TOOL_POLICY:-reuse}" in
         reuse) ;;
         locked)

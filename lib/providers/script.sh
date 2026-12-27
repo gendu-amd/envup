@@ -26,14 +26,21 @@ _script_shield() {
     local f
     for f in "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.bashrc" "$HOME/.profile" "$HOME/.bash_profile"; do
         is_envup_link "$f" || continue
-        mv "$f" "$f.envup-bak" && : >"$f" && _script_shielded+=("$f")
+        if [[ -e "$f.envup-bak" || -L "$f.envup-bak" ]]; then
+            log_error "backup already exists: $f.envup-bak"
+            _script_unshield
+            return 1
+        fi
+        mv "$f" "$f.envup-bak" || { _script_unshield; return 1; }
+        _script_shielded+=("$f")
+        : >"$f" || { _script_unshield; return 1; }
     done
 }
 
 _script_unshield() {
     local x
     for x in "${_script_shielded[@]+"${_script_shielded[@]}"}"; do
-        [[ -e "$x.envup-bak" ]] || continue
+        [[ -L "$x.envup-bak" ]] || continue
         rm -f "$x"; mv "$x.envup-bak" "$x"
     done
     _script_shielded=()
@@ -68,7 +75,7 @@ provider_script() {
     fi
 
     log_step "[$NAME] running the vendor installer"
-    _script_shield
+    _script_shield || { rm -f "$tmp"; return 1; }
     trap '_script_unshield' EXIT INT TERM HUP
     net_run_logged "$NAME installer" -- sh "$tmp" ${SCRIPT_ARGS:+$SCRIPT_ARGS}
     local rc=$?

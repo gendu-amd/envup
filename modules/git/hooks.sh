@@ -14,7 +14,25 @@ _git_generated_owned() {
     same_file_content "$GIT_GENERATED" "$ENVUP_STATE_DIR/git-generated"
 }
 
+# An existing private layer is user-owned. Check it before replacing the
+# global file, since post_install will never append to that layer.
+_git_check_identity() {
+    local cfg="$HOME/.gitconfig.local" key previous private
+    [[ -f "$HOME/.gitconfig" && ( -e "$cfg" || -L "$cfg" ) ]] || return 0
+    paths_same "$HOME/.gitconfig" "$ENVUP_HOME/modules/git/files/.gitconfig" && return 0
+    have git || { log_error "cannot verify existing Git identity in $cfg without git"; return 1; }
+    for key in user.name user.email; do
+        previous="$(git config --global --includes --get "$key" 2>/dev/null)" || continue
+        private="$(git config --file "$cfg" --includes --get "$key" 2>/dev/null)" || private=""
+        if [[ "$previous" != "$private" ]]; then
+            log_error "preserve $key in $cfg before replacing $HOME/.gitconfig"
+            return 1
+        fi
+    done
+}
+
 validate_config() {
+    _git_check_identity || return 1
     local record="$ENVUP_STATE_DIR/git-generated" file bak
     for file in "$GIT_GENERATED" "$record"; do
         if [[ -L "$file" || ( -e "$file" && ! -f "$file" ) ]]; then
@@ -104,8 +122,9 @@ _git_write_generated() {
 pre_install() {
     [[ "${scope:-both}" == tools ]] && return 0
     # Read identity before ~/.gitconfig is replaced by a managed link.
-    _GIT_CARRY_NAME="$(git config --global user.name  2>/dev/null || true)"
-    _GIT_CARRY_MAIL="$(git config --global user.email 2>/dev/null || true)"
+    _git_check_identity || return 1
+    _GIT_CARRY_NAME="$(git config --global --includes user.name  2>/dev/null || true)"
+    _GIT_CARRY_MAIL="$(git config --global --includes user.email 2>/dev/null || true)"
     return 0
 }
 
