@@ -5,7 +5,21 @@ All notable changes to envup are documented here. The project follows
 
 ## [Unreleased]
 
-The initial baseline contains the following capabilities and fixes.
+### 0.2.0 candidate
+
+- Add the macos profile with coreutils, GitHub CLI and uv.
+- Keep Git ownership checks enabled and avoid creating example commit identities.
+  Review the [upgrade checklist](docs/guide.md#upgrade-checklist) for existing installations.
+- Apply one preview policy to mutating commands and honor explicit offline mode
+  before package installation and remote Git operations.
+- Serialize changes within a state directory, protect backups and block dependent
+  modules when their prerequisites are incomplete.
+- Check Zsh and tmux components, preserve tool priority on macOS and handle
+  release archives with BSD utilities.
+- Reduce repeated metadata and manifest reads. Translate clangd paths at mount
+  boundaries and preserve adjacent files during cache cleanup.
+
+### Initial baseline
 
 ### Added
 

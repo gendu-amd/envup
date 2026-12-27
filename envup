@@ -217,7 +217,7 @@ cmd_upgrade() {
         -h|--help) cat <<EOF
 Usage: envup upgrade [-n] [-k] [-r REF] [-p PROFILE] [--tools reuse|locked] [MODULE...]
   Update the source, then re-run install for everything in the manifest.
-  -r, --ref REF  check out a specific tag/branch (e.g. v0.1.0) instead of
+  -r, --ref REF  check out a specific tag or branch instead of
                  pulling the current branch — lets you pin/roll versions
   -p PROFILE     also union a profile (picks up modules added to it)
   -k             keep going even if the update step fails
@@ -474,9 +474,9 @@ Usage: envup <command> [options]
   uninstall  [--all] [-n] MODULE...          Remove module symlinks
   upgrade    [-n] [-k] [-p PROFILE]          git pull + reinstall
   status     [--json]                        Show the real state of each module
-  doctor     [--fix] [--authoring]           Health-check this machine
+  doctor     [--fix] [-n] [--authoring]      Health-check this machine
   adopt      [-n] [PATH...]                  Move third-party edits out of the repo
-  clean      [--all | MODULE...]             Clear caches declared in meta.sh
+  clean      [-n] [--all | MODULE...]        Clear caches declared in meta.sh
   clangd     <sync|status|clean>              Bridge Docker builds to host Nvim
   log        [--tail]                        Show the latest command log
   version    (--version, -V)                 Print the envup version

@@ -60,6 +60,19 @@ unless another route successfully provides the requested tool. Required and
 optional checks belong to the selected capability: an unselected language
 service must not fail an otherwise usable editor.
 
+## Execution flow
+
+1. `envup` parses options and `lib/caps.sh` resolves platform and tool paths.
+   A mutating CLI command calls `operation_begin` before writes. Upgrade keeps
+   the lock while its child reloads the selected checkout.
+2. `lib/module.sh` combines the profile and explicit selection, orders modules
+   and retains dependency edges. `lib/authoring.sh` validates the selected set.
+3. `lib/engine.sh` runs each eligible module in isolation. Providers reuse or
+   install tools, `lib/fs.sh` manages links and backups, and `lib/manifest.sh`
+   records the outcome. There is no transaction across the entire profile.
+4. `lib/health.sh` probes the live environment. Status and doctor show these
+   findings alongside the last recorded attempt.
+
 ## Module contract
 
 A module is discovered from `modules/<name>/`; no registry is required.
@@ -90,8 +103,8 @@ Common fields:
 
 | Field | Meaning |
 |---|---|
-| `NAME`, `DESCRIPTION` | identity and status text |
-| `DEPENDS` | envup modules installed first |
+| `NAME`, `DESCRIPTION` | module directory name and status text |
+| `DEPENDS` | required modules that must reach `ok` before this module runs |
 | `SELF_DEPS` | external commands needed during installation |
 | `PROVIDERS` | ordered fallback chain |
 | `PKG_NAMES`, `PKG_DEFAULT` | cross-family package names |
@@ -145,6 +158,8 @@ scripts/test.sh
 ./envup install --profile minimal --dry-run
 ./envup install --profile standard --dry-run
 ./envup install --profile full --dry-run
+./envup install --profile macos --dry-run
+bash tests/integration/offline.sh --nvim
 ```
 
 Tests live under `tests/unit/` and `tests/integration/`. Add a focused regression

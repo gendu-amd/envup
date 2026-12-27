@@ -9,7 +9,7 @@ envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
 envup uninstall [--all] [-n] MODULE...
 envup upgrade [-p PROFILE] [--ref TAG] [--tools reuse|locked] [-n] [-k]
 envup status [--json]
-envup doctor [--fix] [--authoring] [--module NAME]
+envup doctor [--fix] [-n] [--authoring] [--module NAME]
 envup adopt [-n] [PATH...]
 envup clean [-n] [--all | MODULE...]
 envup clangd <sync|status|clean> [options]
@@ -19,6 +19,18 @@ envup version
 
 Run `envup <command> --help` for all options.
 
+- Use `-n`, `--dry-run` or `ENVUP_DRY_RUN=1` with install, uninstall,
+  upgrade, adopt, clean, doctor --fix and clangd sync/clean. Preview leaves
+  managed files, backups, logs, caches and install records unchanged. It can
+  still inspect local commands and Docker mounts. `doctor --fix -n` reports
+  current issues without repairing them and may exit nonzero.
+- `ENVUP_OFFLINE=1` disables envup's network probes, package installation
+  (including prerequisites), remote Git operations, submodule updates and
+  downloads. Existing commands and local configuration remain usable. Prepare
+  submodules before disconnecting. Offline upgrade fails at source update.
+  With `--keep-going` it retries installation from the current checkout and
+  still reports failure. This policy does not isolate third-party processes
+  or a remote Docker daemon from the network.
 - `install --profile X MODULE...` installs the union of the profile and named
   modules. Dependencies are ordered and duplicate modules are removed.
   Missing dependencies, cycles, invalid module metadata, and conflicting link
@@ -30,7 +42,9 @@ Run `envup <command> --help` for all options.
   A zero install exit status can include degraded modules; inspect the result.
   Provider errors (such as download, checksum, extraction, or write failures)
   make installation fail unless a later route supplies a verified tool.
-  Manual instructions do not erase earlier errors.
+  Manual instructions do not erase earlier errors. A required dependency
+  must finish as `ok`. Otherwise its dependents fail before running their hooks,
+  and independent modules continue.
 - `status` and `doctor` also show the last failed, interrupted, or incomplete
   install separately from current health. `status --json` adds `last_install`
   (or `null` for older records), with state, phase, reason, and time. A failed
@@ -43,6 +57,9 @@ Run `envup <command> --help` for all options.
   Installation also checks final links and declared component health. JSON adds
   `check` with state/detail. Probes have a 15-second budget (`ENVUP_HEALTH_TIMEOUT`);
   without a timeout utility they warn and run without a watchdog.
+  Zsh checks Oh My Zsh, the theme and plugins without loading shell startup
+  files. Tmux checks plugin entry points without starting a server. Missing
+  components can yield `degraded` even when the command runs.
   Nvim checks cached plugins, loadable selected parsers, and runnable language
   tools without loading your
   init or fetching anything; this does not verify plugin startup or language
@@ -231,7 +248,9 @@ envup reads Docker mount mappings, translates a cached copy, and leaves the
 original build tree untouched. Run `:LspRestart` after syncing. Repeat the sync
 after reconfiguring the Docker build; Nvim warns when the source database becomes
 stale. Use `envup clangd sync --database PATH` when the database is outside the
-usual project/build locations.
+usual project/build locations. Run `envup clangd clean -n` to preview removal
+of this project's translated database and index entry. Other files in the cache
+directory are preserved.
 
 The sync command and Nvim must share `XDG_CACHE_HOME` and `NVIM_APPNAME`.
 Restart Nvim if those variables change. Translation does not install a container's
@@ -337,8 +356,8 @@ errors; a failure stops the later language-tool and parser installation steps.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ENVUP_DRY_RUN` | `0` | Preview changes; the CLI `--dry-run` flag sets it. |
-| `ENVUP_OFFLINE` | `0` | Skip network attempts while still installing configuration. |
+| `ENVUP_DRY_RUN` | `0` | Preview changes without persisting state or operation logs. |
+| `ENVUP_OFFLINE` | `0` | Skip downloads, remote Git operations and package installs. |
 | `ENVUP_GH_MIRROR` | — | Prefix for GitHub release, clone, and raw URLs, including Lazy Git transport and Mason GitHub assets. |
 | `ENVUP_REQUIRE_CHECKSUM` | `0` | Refuse downloads without a matching published checksum. |
 | `ENVUP_LOCAL_BIN` | `~/.local/bin` | User-space binaries; shared HOME defaults to `~/.local/envup/hosts/<host>/bin`. |
@@ -364,6 +383,26 @@ errors; a failure stops the later language-tool and parser installation steps.
 | `ENVUP_TMUX_SESSION` | `main` | Session created when nothing can be restored. |
 | `ENVUP_TMUX_RESTORE_WAIT` | `8` | Seconds `tm` waits for restore. |
 | `ENVUP_TS_POPUP` | auto | Force (`1`) or disable (`0`) tmux popup selection. |
+
+## Upgrade checklist
+
+1. Run `git status --short` in your checkout. Save local edits first, including
+   edits made through links in HOME. A source update immediately changes linked
+   files. Keep a copy of private overrides and note the current revision.
+2. Check `git config --global --includes --get-regexp '^user\.(name|email)$'`.
+   Git now requires a configured identity. Replace legacy example values in
+   `~/.gitconfig.local` with your own before committing. Existing private files
+   are preserved. The shared config no longer trusts every repository owner.
+   For a shared repository, verify ownership first and add only its specific
+   absolute path to `safe.directory` in your private config if needed.
+3. From the updated checkout, run `./envup doctor --fix -n`. Inspect the selected
+   tools with e.g. `./envup install -p macos nvim lazygit yazi -n`. Remove
+   `-n` only for the operations you want to apply. Use your usual profile
+   to keep the same selection.
+4. Run `./envup status` and `./envup doctor`. Review degraded components and
+   failed attempts separately. If you need to revert, return to the saved
+   revision after preserving new edits and inspect the backups before restoring
+   files. Changing revisions does not undo package installs or hook effects.
 
 ## Maintenance and troubleshooting
 
@@ -398,6 +437,10 @@ Review the backup before restoring it.
   `python3`/pip on PATH and retry. Envup does not install or upgrade Python/pip.
 - Missing timeout utility: install one to bound probes/hooks (macOS: `brew install
   coreutils`). Without one, envup warns and some steps run without a watchdog.
+- Concurrent changes in one state directory are refused. After an interruption
+  inspect `$ENVUP_STATE_DIR/operation.lock` and any running upgrade and install
+  processes on the relevant hosts. Remove a stale lock only after confirming
+  all writers have stopped. Status and preview remain available.
 - Busy manifest after interruption: inspect the reported lock and active writers
   before removing leftovers. A dead PID alone does not prove lock ownership.
 - Degraded module: inspect its reason, supply missing prerequisites or retry when

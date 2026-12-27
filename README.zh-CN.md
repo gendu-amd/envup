@@ -58,6 +58,9 @@ PR 或 API 时单独运行 `gh auth login`。
 用 `~/scc` 作为工作区时，把 `~/scc/*` 加入 `~/.config/envup/project-dirs`，
 `ts` 和 tmux 的 `Ctrl-a`、`f` 就能找到下面的项目。文件每行写一个目录模式。
 
+从旧版迁移前请看[升级清单](docs/guide.md#upgrade-checklist)。新版保留私有 Git 配置，
+请自行核对旧版示例姓名和邮箱，并按需单独设置信任的仓库。
+
 ## 日常入口
 
 | 任务 | 命令或按键 |

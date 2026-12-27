@@ -36,6 +36,9 @@ The zsh module sets up Oh-My-Zsh, Powerlevel10k, Vi mode and a Bash-to-zsh entry
 block; where permitted it also changes the login shell. Install individual tools
 if you keep another shell, then configure PATH and integrations yourself.
 
+Already using envup? Review the [upgrade checklist](docs/guide.md#upgrade-checklist)
+for changes to Git identity, repository ownership checks and offline installs.
+
 ## Choose tools
 
 | Profile | Contents |

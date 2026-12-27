@@ -2,8 +2,7 @@
 # envup lint — static checks over all first-party shell sources.
 # Runs `bash -n` (syntax) + shellcheck. Shared by CI and local dev.
 #
-# Zsh sources (completions/_envup, modules/*/files/**/*.zsh) are intentionally
-# excluded: shellcheck does not support zsh.
+# Zsh and Lua sources use their own syntax checks below.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
 
