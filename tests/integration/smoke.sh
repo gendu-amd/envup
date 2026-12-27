@@ -24,8 +24,14 @@ fail() { echo "SMOKE FAIL: $1" >&2; exit 1; }
 
 command -v git >/dev/null 2>&1 || fail "git is required for smoke"
 
+echo "==> plan and reuse Git without touching configuration"
+printf '[user]\n name = Smoke\n' > "$HOME/.gitconfig"
+cp "$HOME/.gitconfig" "$HOME/original"
+"$REPO_ROOT/envup" plan -p server || fail "server plan"
+ENVUP_OFFLINE=1 "$REPO_ROOT/envup" install git --tools-only || fail "Git tools"
+cmp "$HOME/.gitconfig" "$HOME/original" || fail "tools changed configuration"
 echo "==> install git"
-"$REPO_ROOT/envup" install git || fail "install git returned nonzero"
+ENVUP_OFFLINE=1 "$REPO_ROOT/envup" install git || fail "install git returned nonzero"
 [ -L "$SMOKE_HOME/.gitconfig" ] || fail ".gitconfig symlink not created"
 [[ "$(readlink "$SMOKE_HOME/.gitconfig")" == "$REPO_ROOT/modules/git/files/.gitconfig" ]] \
     || fail ".gitconfig does not point into the repo"
@@ -42,7 +48,9 @@ echo "==> uninstall git"
 [ -e "$SMOKE_HOME/.gitconfig" ] && fail ".gitconfig not removed by uninstall"
 [ -f "$SMOKE_HOME/.gitconfig.local" ] || fail ".gitconfig.local (user identity) was not kept"
 
-echo "SMOKE OK (install -> status -> uninstall for git)"
+"$REPO_ROOT/envup" restore git || fail "restore git"
+cmp "$HOME/.gitconfig" "$HOME/original" || fail "original Git config differs"
+echo "SMOKE OK (plan -> tools -> install -> status -> uninstall -> restore)"
 
 # A config link alone cannot detect an executable built for the wrong libc.
 # Host/container CI opts into a real pinned release; local smoke stays offline.

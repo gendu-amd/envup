@@ -25,7 +25,7 @@ case " $* " in
     *) exec "$REAL_GIT" "$@" ;;
 esac
 SH
-for command in curl wget brew apt-get; do
+for command in curl wget brew apt-get sudo chsh; do
     # shellcheck disable=SC2016  # the stub resolves HOME at execution time
     printf '#!/bin/sh\necho "%s" >> "$HOME/calls"\nexit 1\n' "$command" > "$fixture/blocked/$command"
 done
@@ -37,9 +37,13 @@ if [[ "${1:-}" == --nvim ]]; then
     echo '{"plugins":false}' > "$XDG_CONFIG_HOME/nvim/envup.json"
     args+=(nvim)
 fi
-./envup install "${args[@]}" --dry-run
+./envup plan "${args[@]}" > "$fixture/plan"
+./envup install "${args[@]}" --dry-run > "$fixture/preview"
+cmp "$fixture/plan" "$fixture/preview"
 [[ ! -e "$ENVUP_STATE_DIR" ]]
 cmp "$HOME/.gitconfig" "$fixture/original"
+./envup install -p server --config-only
+[[ ! -e "$HOME/.bashrc" && ! -e "$HOME/calls" ]]
 ./envup install "${args[@]}"
 ./envup install "${args[@]}"
 cmp "$ENVUP_BACKUP_DIR/.gitconfig" "$fixture/original"
@@ -60,4 +64,7 @@ rm "$HOME/.tmux.conf"
 [[ ! -L "$HOME/.gitconfig" && ! -L "$HOME/.zshrc" && ! -L "$HOME/.tmux.conf" ]]
 [[ -f "$HOME/.gitconfig.local" && ! -f "$HOME/calls" ]]
 cmp "$ENVUP_BACKUP_DIR/.gitconfig" "$fixture/original"
+./envup restore --all
+cmp "$HOME/.gitconfig" "$fixture/original"
+[[ ! -s "$ENVUP_STATE_DIR/ownership.tsv" && ! -e "$HOME/calls" ]]
 echo 'Offline lifecycle OK'

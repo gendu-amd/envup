@@ -64,10 +64,12 @@ jobs:
           ! grep -q '# skip' /tmp/unit.tap
 
   integration:
-    name: integration (dry-run + cli)
+    name: integration (plan, scopes, restore and CLI)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          submodules: recursive
       - name: Install bats + jq
         run: sudo apt-get update && sudo apt-get install -y bats jq
       - name: Run integration tests
@@ -80,33 +82,54 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           submodules: recursive
-      # A server where you have an account and nothing else: no sudo, no package
-      # manager, no writing outside $HOME.
-      # Everything that ships as a static binary must still arrive (via the
-      # github_release provider, into ~/.local/bin); everything that needs a
-      # compiler must come back 'degraded' with its config linked — never
-      # 'failed', and never a prompt or a hang.
-      - name: install --profile standard as an unprivileged user
+      - name: Prepare unprivileged Linux without tmux
         run: |
-          docker run --rm -v "$PWD:/src:ro" ubuntu:24.04 bash -eu -c '
-            sed -i "s|archive.ubuntu.com|azure.archive.ubuntu.com|g; s|security.ubuntu.com|azure.archive.ubuntu.com|g" \
-                /etc/apt/sources.list.d/ubuntu.sources
-            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
-                    -o Acquire::https::Timeout=30 update -qq
-            apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
-                    -o Acquire::https::Timeout=30 install -y -qq \
-                    git zsh curl ca-certificates >/dev/null
-            useradd -m tester
-            cp -a /src /home/tester/envup && chown -R tester /home/tester/envup
-            su tester -c "
-              set -eu
-              cd /home/tester/envup
-              ./envup install --profile standard      # exit 0 unless something truly broke
-              ./envup status
-              ./envup doctor
-              test -x \$HOME/.local/bin/zoxide || { echo \"zoxide did not land in ~/.local/bin\"; exit 1; }
-              test -L \$HOME/.zshrc              || { echo \"~/.zshrc was not linked\"; exit 1; }
-            "
+          docker build -t envup-server - <<'DOCKERFILE'
+          FROM ubuntu:24.04
+          RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y git zsh curl ca-certificates fzf ripgrep fd-find jq bat zoxide && useradd -m tester
+          WORKDIR /src
+          DOCKERFILE
+      - name: Required tmux fails while independent modules continue
+        run: |
+          docker run --rm --network none -u tester -e HOME=/home/tester -e ENVUP_OFFLINE=1 -v "$PWD:/src:ro" envup-server bash -eu -c '
+            ! command -v tmux
+            if ./envup install -p server; then exit 1; fi
+            ./envup status --json > "$HOME/result"
+            jq -e ".priv == \"none\" and (.modules | map({key:.name,value:.}) | from_entries | .tmux.last_install.state == \"failed\" and .zoxide.state == \"ok\")" "$HOME/result"
+            test ! -e "$HOME/.tmux.conf"
+          '
+      - name: Prepared tools work as root and ordinary user
+        run: |
+          docker build -t envup-ready - <<'DOCKERFILE'
+          FROM envup-server
+          RUN apt-get install -y tmux
+          DOCKERFILE
+          for account in tester root; do
+            docker run --rm --network none -u "$account" -e ENVUP_OFFLINE=1 -v "$PWD:/src:ro" envup-ready bash -eu -c '
+              export HOME="$(mktemp -d)"
+              ./envup install -p server --tools-only
+              test ! -e "$HOME/.zshrc"
+              ./envup install -p server --config-only
+              test -L "$HOME/.tmux.conf"
+              test ! -e "$HOME/.bashrc"
+              ./envup doctor --fix
+              ./envup restore --all
+              test ! -L "$HOME/.tmux.conf"
+            '
+          done
+      - name: Missing optional framework degrades a usable shell
+        run: |
+          docker run --rm --network none -u tester -e HOME=/home/tester -e ENVUP_OFFLINE=1 -v "$PWD:/src:ro" envup-ready bash -eu -c '
+            ./envup install -p server
+            test -L "$HOME/.zshrc"
+            ./envup status --json | jq -e ".modules[] | select(.name == \"zsh\") | .state == \"degraded\" and (.check.detail | contains(\"Oh My Zsh\"))"
+            zsh -ic "exit 0"
+          '
+      - name: Install a user-space release without sudo
+        run: |
+          docker run --rm -u tester -e HOME=/home/tester -v "$PWD:/src:ro" envup-server bash -eu -c '
+            ./envup install zoxide --tools-only --tools locked
+            "$HOME/.local/bin/zoxide" --version
           '
 
   offline:
@@ -174,7 +197,7 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           brew install bats-core
-          bats tests/unit/macos.bats tests/integration/profile-compose.bats
+          bats tests/unit/macos.bats tests/integration/profile-compose.bats tests/integration/restore.bats
       - name: Smoke — configuration and runnable release
         env:
           ENVUP_SMOKE_RELEASE: "1"

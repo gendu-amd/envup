@@ -77,7 +77,8 @@ else
     echo "    Git unavailable: checking configuration-only lifecycle"
     cp "$HOME/.gitconfig" "$HOME/.gitconfig.local" || exit 1
 fi
-run "install git" 0 "$REPO_ROOT/envup" install git || exit 1
+run "plan server" 0 "$REPO_ROOT/envup" plan -p server --config-only
+run "install git" 0 "$REPO_ROOT/envup" install git --config-only || exit 1
 [[ -L "$HOME/.gitconfig" ]] || fail "install did not link Git config"
 if (( has_git )); then
     [[ "$(git config --global --includes user.name)" == 'Old Bash User' ]] || fail "identity was not preserved"
@@ -86,7 +87,7 @@ else
     grep -q $'^git\tdegraded\t' "$ENVUP_STATE_DIR/installed" || fail "missing Git was not recorded as degraded"
 fi
 cp "$HOME/.gitconfig.local" "$HOME/private-before" || exit 1
-run "reinstall git" 0 "$REPO_ROOT/envup" install git
+run "reinstall git" 0 "$REPO_ROOT/envup" install git --config-only
 cmp -s "$HOME/.gitconfig.local" "$HOME/private-before" || fail "reinstall changed private config"
 run "doctor git" 0 "$REPO_ROOT/envup" doctor --module git
 run "clean git" 0 "$REPO_ROOT/envup" clean git
@@ -98,5 +99,7 @@ run "uninstall git" 0 "$REPO_ROOT/envup" uninstall git
 cmp -s "$HOME/.gitconfig.local" "$HOME/private-before" || fail "cleanup changed private config"
 cmp -s "$ENVUP_BACKUP_DIR/.gitconfig" "$HOME/original-before" || fail "original backup was lost"
 
+run "restore git" 0 "$REPO_ROOT/envup" restore git
+cmp -s "$HOME/.gitconfig" "$HOME/original-before" || fail "restore changed original"
 (( rc == 0 )) && echo "OLDBASH OK ($BASH_VERSION)"
 exit "$rc"
