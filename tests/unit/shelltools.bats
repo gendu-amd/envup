@@ -363,3 +363,33 @@ EOF
     grep -q 'commands\[bat\]' "$a"
     grep -q 'commands\[batcat\]' "$a"
 }
+
+@test "full plugin preview checks a potential takeover before fetching submodules" {
+    local scope=both dst="$HOME/.oh-my-zsh/custom/plugins/fzf-tab"
+    NAME=zsh
+    export ENVUP_DRY_RUN=1 ENVUP_NET=direct
+    unset ENVUP_OFFLINE
+    mkdir -p "$dst" "$ENVUP_HOME/modules/zsh/files/plugins/fzf-tab"
+    echo content > "$dst/user"
+    run safe_link_optional modules/zsh/files/plugins/fzf-tab "$dst"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"if "*"$ENVUP_BACKUP_DIR/.oh-my-zsh/custom/plugins/fzf-tab"* ]]
+    mkdir -p "$ENVUP_BACKUP_DIR/.oh-my-zsh/custom/plugins/fzf-tab"
+    run safe_link_optional modules/zsh/files/plugins/fzf-tab "$dst"
+    [ "$status" -ne 0 ]
+    scope=config run safe_link_optional modules/zsh/files/plugins/fzf-tab "$dst"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"skip optional"* ]]
+    [ "$(cat "$dst/user")" = content ]
+}
+
+@test "Zsh gives recovery steps for a pre-existing plugin-only directory" {
+    load_module zsh
+    mkdir -p "$HOME/.oh-my-zsh/custom/plugins"
+    echo private > "$HOME/.oh-my-zsh/custom/plugins/mine"
+    unset ENVUP_OFFLINE
+    ENVUP_NET=direct run _zsh_omz
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"mv "*".oh-my-zsh"*"envup install zsh"* ]]
+    [ "$(cat "$HOME/.oh-my-zsh/custom/plugins/mine")" = private ]
+}

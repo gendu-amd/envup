@@ -275,3 +275,18 @@ SH
     run net_online
     [ "$status" -ne 0 ]
 }
+
+@test "partial installations reject a pre-scope revision before checkout even with keep-going" {
+    push_upstream "# v2"
+    upgrade_source
+    local current="$(git -C "$ENVUP_HOME" rev-parse HEAD)"
+    manifest_record git ok preinstalled 2.0 git "$current" "" tools
+    for flag in -n --keep-going; do
+        run "$ENVUP_HOME/envup" upgrade --ref v1 "$flag"
+        [ "$status" -ne 0 ]
+        [[ "$output" == *scope* ]]
+        [[ "$output" != *"install order"* ]]
+        [ "$(git -C "$ENVUP_HOME" rev-parse HEAD)" = "$current" ]
+        [ "$(manifest_get git scope)" = tools ]
+    done
+}

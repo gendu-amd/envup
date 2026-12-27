@@ -175,3 +175,55 @@ SH
     "$cli" install git --config-only
     [ ! -e "$HOME/sudo-ran" ]
 }
+
+@test "upgrade does not expand an uninstalled dependency to full configuration" {
+    stub_bin lazygit <<'SH'
+#!/bin/sh
+echo lazygit 0.54.0
+SH
+    export REAL_GIT="$(command -v git)"
+    stub_bin git <<'SH'
+#!/bin/sh
+case " $* " in *" pull "*) exit 0 ;; esac
+exec "$REAL_GIT" "$@"
+SH
+    printf '[user]\n name = Existing\n' > "$HOME/.gitconfig"
+    "$cli" install lazygit --tools-only
+    "$cli" uninstall git
+    "$cli" upgrade
+    [ ! -L "$HOME/.gitconfig" ]
+    [ ! -e "$HOME/.gitconfig.envup" ]
+    [ "$(manifest_get git scope)" = tools ]
+    [ "$(manifest_get lazygit scope)" = tools ]
+}
+
+@test "Git preserves included identity without modifying existing private overrides" {
+    printf '[user]\n name = Alice\n email = a@example.invalid\n' > "$HOME/identity"
+    printf '[include]\n path = ~/identity\n' > "$HOME/.gitconfig"
+    printf '[color]\n ui = auto\n' > "$HOME/.gitconfig.local"
+    cp "$HOME/.gitconfig.local" "$TEST_TMP/private"
+    for op in plan install; do
+        run "$cli" "$op" git --config-only
+        [ "$status" -ne 0 ]
+        [[ "$output" == *".gitconfig.local"* ]]
+        [ ! -L "$HOME/.gitconfig" ]
+        cmp "$TEST_TMP/private" "$HOME/.gitconfig.local"
+    done
+    mv "$HOME/.gitconfig.local" "$TEST_TMP/saved"
+    "$cli" install git --config-only
+    [ "$(git config --global --includes user.name)" = Alice ]
+    [ "$(git config --global --includes user.email)" = a@example.invalid ]
+    "$cli" install git --config-only
+}
+
+@test "Git refuses to silently drop direct identity with a partial private file" {
+    printf '[user]\n name = Alice\n email = a@example.invalid\n' > "$HOME/.gitconfig"
+    printf '[user]\n name = Alice\n' > "$HOME/.gitconfig.local"
+    run "$cli" install git
+    [ "$status" -ne 0 ]
+    [ ! -L "$HOME/.gitconfig" ]
+    [ "$(git config --global user.email)" = a@example.invalid ]
+    cp "$HOME/.gitconfig" "$HOME/.gitconfig.local"
+    "$cli" install git
+    [ "$(git config --global --includes user.email)" = a@example.invalid ]
+}

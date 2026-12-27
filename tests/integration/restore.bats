@@ -150,3 +150,74 @@ teardown() { common_teardown; }
     "$cli" restore nvim
     [ "$(readlink "$n")" = "$REPO_ROOT/modules/nvim/files" ]
 }
+
+@test "a failed final manifest update can be retried without touching a restored file" {
+    "$cli" install git
+    export REAL_MV="$(command -v mv)"
+    stub_bin mv <<'SH'
+#!/bin/sh
+for dest; do :; done
+[ "$dest" != "$ENVUP_STATE_DIR/installed" ] || exit 1
+exec "$REAL_MV" "$@"
+SH
+    run "$cli" restore git
+    [ "$status" -ne 0 ]
+    [ ! -L "$HOME/.gitconfig" ]
+    cmp "$TEST_TMP/original" "$HOME/.gitconfig"
+    echo '# after recovery' >> "$HOME/.gitconfig"
+    rm "$STUB_BIN/mv"
+    "$cli" restore git
+    [ "$(manifest_get git scope)" = tools ]
+    [ ! -s "$ledger" ]
+    grep -q 'after recovery' "$HOME/.gitconfig"
+}
+
+@test "partial restoration prevents re-adoption by repair and upgrade" {
+    "$cli" install git
+    mv "$HOME/.config/git/ignore" "$HOME/saved"
+    echo edited > "$HOME/.config/git/ignore"
+    run "$cli" restore git
+    [ "$status" -ne 0 ]
+    cmp "$HOME/.gitconfig" "$TEST_TMP/original"
+    export ENVUP_BACKUP_DIR="$TEST_TMP/new-backup"
+    run "$cli" doctor --fix --module git
+    [ "$status" -ne 0 ]
+    [ ! -L "$HOME/.gitconfig" ]
+    mv "$HOME/saved" "$HOME/.config/git/ignore"
+    ENVUP_OFFLINE=1 run "$cli" upgrade --keep-going
+    [ ! -L "$HOME/.gitconfig" ]
+    [ ! -e "$ENVUP_BACKUP_DIR/.gitconfig" ]
+    "$cli" restore git
+    [ "$(manifest_get git scope)" = tools ]
+    [ ! -s "$ledger" ]
+}
+
+@test "Nvim migration preview identifies private conflicts before removing links" {
+    local n="$XDG_CONFIG_HOME/nvim"
+    mkdir -p "$XDG_CONFIG_HOME"
+    ln -s "$REPO_ROOT/modules/nvim/files" "$n"
+    "$cli" install nvim --config-only
+    "$cli" restore nvim -n
+    echo mine > "$n/local.lua"
+    for opt in -n ""; do
+        run "$cli" restore nvim $opt
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"$n/local.lua"* ]]
+        [ -L "$n/init.lua" ]
+    done
+}
+
+@test "uninstall uses recorded Nvim links when XDG_CONFIG_HOME changes" {
+    local n="$XDG_CONFIG_HOME/nvim"
+    mkdir -p "$n"
+    echo original > "$n/init.lua"
+    "$cli" install nvim --config-only
+    export XDG_CONFIG_HOME="$HOME/second"
+    mkdir -p "$XDG_CONFIG_HOME/nvim"
+    ln -s "$REPO_ROOT/modules/nvim/files/init.lua" "$XDG_CONFIG_HOME/nvim/init.lua"
+    "$cli" uninstall nvim
+    [ ! -L "$n/init.lua" ]
+    [ -L "$XDG_CONFIG_HOME/nvim/init.lua" ]
+    "$cli" restore nvim
+    [ "$(cat "$n/init.lua")" = original ]
+}

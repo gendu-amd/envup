@@ -131,6 +131,16 @@ jobs:
             ./envup install zoxide --tools-only --tools locked
             "$HOME/.local/bin/zoxide" --version
           '
+      - name: Deploy the default standard profile without sudo
+        run: |
+          docker run --rm -u tester -e HOME=/home/tester -v "$PWD:/src:ro" envup-ready bash -eu -c '
+            export PATH="$HOME/.local/bin:$PATH"
+            ./envup install
+            ./envup status --json | jq -e ".priv == \"none\" and ([.modules[] | select(.installed)] | length == 14 and all(.scope == \"both\" and .tool == \"ok\"))"
+            test -L "$HOME/.zshrc"
+            test -L "$HOME/.tmux.conf"
+            ./envup doctor
+          '
 
   offline:
     name: offline install (no network egress)

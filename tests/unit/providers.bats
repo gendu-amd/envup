@@ -576,3 +576,21 @@ EOF
     [ ! -e "$HOME/.bashrc.envup-bak" ]
     _script_unshield
 }
+
+@test "tools-only excludes vendor scripts that can write startup files" {
+    local scope=tools
+    PROVIDERS=(system github_release script)
+    _engine_tool_policy
+    [ "${_ENG_ROUTES[*]}" = 'system github_release' ]
+}
+
+@test "script shielding refuses a backup collision before moving any links" {
+    mkdir -p "$ENVUP_HOME/files"
+    echo shared > "$ENVUP_HOME/files/zshrc"
+    for file in .zshrc .zshenv; do ln -s "$ENVUP_HOME/files/zshrc" "$HOME/$file"; done
+    echo private > "$HOME/.zshenv.envup-bak"
+    run _script_shield
+    [ "$status" -ne 0 ]
+    [ -L "$HOME/.zshrc" ] && [ -L "$HOME/.zshenv" ]
+    [ "$(cat "$HOME/.zshenv.envup-bak")" = private ]
+}
