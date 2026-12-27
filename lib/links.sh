@@ -31,6 +31,19 @@ _engine_links() {
 
 _engine_unlinks() {
     local i entry dst rc=0
+    # Use actual installation paths even if XDG_CONFIG_HOME or bin changed.
+    # Only legacy installations need today's metadata as a fallback.
+    local -a recorded=()
+    mapfile -t recorded < <(ownership_targets "$NAME")
+    if (( ${#recorded[@]} )); then
+        for dst in "${recorded[@]}"; do
+            ownership_read "$dst" || return 1
+            [[ "$_kind" == link ]] || continue
+            ownership_matches "$dst" || { ownership_conflict "$dst"; return 1; }
+            unlink_safe "$dst" || rc=1
+        done
+        return "$rc"
+    fi
     for (( i = ${#LINKS[@]} - 1; i >= 0; i-- )); do
         entry="${LINKS[i]#\?}"
         dst="${entry#*:}"
@@ -41,9 +54,7 @@ _engine_unlinks() {
         [[ "$src" == /* ]] || src="$ENVUP_HOME/$src"
         ownership_read "$dst" || return 1
         if [[ -n "$_owner" ]]; then
-            if [[ "$_owner" != "$NAME" ]] || ! ownership_matches "$dst"; then
-                ownership_conflict "$dst"; rc=1; continue
-            fi
+            ownership_conflict "$dst"; rc=1; continue
         elif [[ -L "$dst" ]] && paths_same "$dst" "$src"; then
             ownership_claim "$NAME" "$dst" link "$src" 1 || return 1
         else continue; fi

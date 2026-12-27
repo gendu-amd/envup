@@ -103,6 +103,9 @@ teardown() { common_teardown; }
     run "$cli" restore git
     [ "$status" -ne 0 ]
     [ -L "$HOME/.gitconfig" ]
+    # A legacy target must not strand the rest of the module mid-restore.
+    [ -L "$HOME/.config/git/ignore" ]
+    "$cli" plan git
     "$cli" uninstall git
     run "$cli" restore git
     [ "$status" -ne 0 ]

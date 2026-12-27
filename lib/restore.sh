@@ -1,7 +1,8 @@
 #!/bin/bash
 # shellcheck disable=SC2154  # ownership_read provides the current record fields
 # Restore and uninstall share the same proof of ownership. Uninstall leaves
-# the original and record alone. Restore consumes only successful records.
+# the original and record alone. Keep completed targets marked until the
+# module's scope change is durable, including across interrupted restores.
 
 ownership_targets() {
     [[ -f "$_ledger" ]] || return 0
@@ -22,17 +23,23 @@ check_removal() {
 # A migrated Nvim directory may still hold private files. Only remove copies
 # that are also present byte-for-byte behind the original directory link.
 restore_migration() (
-    local dst="$1" file target
+    local dst="$1" file target phase="${2:-remove}"
     [[ -d "$dst" ]] || return 0
     shopt -s nullglob dotglob
     target="$(readlink "$_backup" 2>/dev/null)" || target=""
     [[ "$target" == /* ]] || target="${dst%/*}/$target"
     for file in "$dst"/*; do
+        # Preflight ignores only verified child links scheduled for removal.
+        if [[ "$phase" == check && -L "$file" ]] && (
+            ownership_read "$file" && [[ "$_owner" == nvim && "$_kind" == link && "$_original" == absent ]] &&
+                ownership_matches "$file"
+        ); then continue; fi
         if [[ "$_original" == symlink && ! -L "$file" && -f "$file" &&
               ( "${file##*/}" == local.lua || "${file##*/}" == envup.json ) ]] &&
            same_file_content "$file" "$target/${file##*/}"; then continue; fi
         log_error "preserve private file before directory restore: $file"; return 1
     done
+    [[ "$phase" == check ]] && return 0
     for file in "$dst"/*; do rm -f "$file" || return 1; done
     rmdir "$dst"
 )
@@ -40,6 +47,7 @@ restore_migration() (
 restore_target() {
     local mod="$1" dst="$2" stage=""
     ownership_read "$dst" || return 1
+    [[ "$_owner" == "$mod" && "$_kind" == restored ]] && return 0
     if [[ "$_kind" == generated && ( "$mod" != git || "$dst" != "$HOME/.gitconfig.envup" ) ]]; then
         ownership_conflict "$dst"; return 1
     fi
@@ -49,7 +57,8 @@ restore_target() {
     if ! ownership_matches "$dst"; then
         # A crash can leave an intact original at the target.
         if [[ "$(physical_parent "$dst")" == "$_parent" ]] && original_matches "$dst"; then
-            ownership_write "$dst"; return $?
+            _kind=restored
+            ownership_write "$dst" "$mod"; return $?
         fi
         ownership_conflict "$dst"; return 1
     fi
@@ -77,7 +86,8 @@ restore_target() {
         rmdir "$stage" || return 1
     fi
     if [[ "$_kind" == generated ]]; then rm -f "$ENVUP_STATE_DIR/git-generated" || return 1; fi
-    ownership_write "$dst"
+    _kind=restored
+    ownership_write "$dst" "$mod"
 }
 
 restore_module() (
@@ -85,7 +95,6 @@ restore_module() (
     local -a targets=()
     _engine_load "$m" || return 1
     scope="$(manifest_get "$m" scope)"
-    if [[ "$scope" == config || "$scope" == both ]]; then _engine_hook restore_block || return 1; fi
     mapfile -t targets < <(ownership_targets "$m")
     if (( ! ${#targets[@]} )); then
         if [[ "$scope" == config || "$scope" == both ]] && (( ${#LINKS[@]} )); then
@@ -93,6 +102,16 @@ restore_module() (
         fi
         log_info "[$m] nothing to restore"; return 0
     fi
+    # Legacy evidence can never be completed by retrying. Do not strand
+    # other targets of a mixed legacy/new installation in a pending restore.
+    for dst in "${targets[@]}"; do
+        ownership_read "$dst" || return 1
+        [[ "$_original" != unknown ]] || { log_error "original state unknown: $dst"; return 1; }
+        [[ "$_kind" == migration ]] || continue
+        ownership_matches "$dst" || { ownership_conflict "$dst"; return 1; }
+        restore_migration "$dst" check || return 1
+    done
+    if [[ "$scope" == config || "$scope" == both ]]; then _engine_hook restore_block || return 1; fi
     for dst in "${targets[@]}"; do
         restore_target "$m" "$dst" || rc=1
     done
@@ -101,7 +120,8 @@ restore_module() (
     case "$scope" in
         both) manifest_tools_only "$m" ;;
         config) manifest_remove "$m" ;;
-    esac
+    esac || return 1
+    for dst in "${targets[@]}"; do ownership_write "$dst" || return 1; done
 )
 
 restore_modules() {

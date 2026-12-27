@@ -115,6 +115,10 @@ ownership_claim() {
     local mod="$1" dst="$2" kind="$3" proof="$4" legacy="${5:-0}"
     [[ "$proof" != *[[:cntrl:]]* ]] || { ownership_conflict "$dst"; return 1; }
     ownership_read "$dst" || return 1
+    if [[ "$_kind" == restored ]]; then
+        log_error "already restored: $dst; finish with envup restore $_owner"
+        return 1
+    fi
     if [[ "${_DOC_REPO_MOVED:-0}" == 1 && "$_owner" == "$mod" && "$kind" == link &&
           "$_kind" == link && "$_proof" != "$proof" ]]; then
         local old; old="$(manifest_root)"
