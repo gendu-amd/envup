@@ -239,24 +239,19 @@ EOF
     [ "$(engine_state_label "$status")" = skipped ]
 }
 
-@test "engine_install: no route to the tool is 'degraded' — and the config still lands" {
-    # This is the whole point of the state. On a server with no root and no
-    # package, zsh cannot be installed; linking the config anyway means the
-    # machine is correct the moment an admin installs it.
+@test "engine_install: missing required tool fails, local config can still be requested" {
     mkdir -p "$ENVUP_HOME/files"
     echo rc > "$ENVUP_HOME/files/rc"
     mk_meta locked 'VERIFY_BIN="definitely-not-a-real-binary"
 PROVIDERS=(manual)
 LINKS=("files/rc:$HOME/.rc")'
-
     run engine_install locked
-    [ "$status" -eq "$ENVUP_RC_DEGRADED" ]
-    [ "$(engine_state_label "$status")" = degraded ]
+    [ "$status" -eq 1 ]
     [[ "$output" == *"by hand"* ]]
-
-    # ...and the link exists despite the tool being absent. (`run` above swallows
-    # side effects into a subshell, so do it again for real — still degraded.)
-    engine_install locked >/dev/null 2>&1 || true
+    [ ! -L "$HOME/.rc" ]
+    ! manifest_has locked
+    run engine_install locked config
+    [ "$status" -eq "$ENVUP_RC_DEGRADED" ]
     [ -L "$HOME/.rc" ]
 }
 

@@ -34,7 +34,7 @@ _engine_load() {
     # A hook left behind by a previously loaded module would silently run for
     # this one. envup installs modules sequentially in one process, so this is
     # not hypothetical.
-    unset -f plan_actions prepare_tool validate_config prepare_config pre_install post_install pre_uninstall post_uninstall verify check_health
+    unset -f restore_block plan_actions prepare_tool validate_config prepare_config pre_install post_install pre_uninstall post_uninstall verify check_health
 
     [[ -f "$dir/meta.sh" ]] || { log_error "[$mod] no meta.sh"; return 1; }
     # shellcheck source=/dev/null
@@ -233,9 +233,7 @@ _engine_install() {
     fi
 
     _engine_install_note "$mod" running pre_install "" || return 1
-    [[ "$scope" == tools ]] || _engine_hook prepare_config || { _engine_install_failure "$mod" pre_install "configuration preparation failed"; return 1; }
     [[ "$scope" == config ]] || _engine_hook prepare_tool || return 1
-    _engine_hook pre_install || { _engine_install_failure "$mod" pre_install "pre_install failed"; return 1; }
 
     _engine_install_note "$mod" running tool "" || return 1
     local tool=0
@@ -244,9 +242,10 @@ _engine_install() {
     else
         _ENG_REASON="local configuration only"
     fi
-    (( tool == 1 )) && { _engine_install_failure "$mod" tool "$_ENG_REASON"; return 1; }
+    (( tool != 0 )) && { _engine_install_failure "$mod" tool "$_ENG_REASON"; return 1; }
     log_info "[$mod] tool: $_ENG_REASON"
-    local tool_missing=$(( tool == ENVUP_RC_DEGRADED ))
+    [[ "$scope" == tools ]] || _engine_hook prepare_config || { _engine_install_failure "$mod" pre_install "configuration preparation failed"; return 1; }
+    _engine_hook pre_install || { _engine_install_failure "$mod" pre_install "pre_install failed"; return 1; }
 
     _engine_install_note "$mod" running links "" || return 1
     [[ "$scope" == tools ]] || _engine_links || { _engine_install_failure "$mod" links "linking failed"; return 1; }
@@ -286,7 +285,7 @@ _engine_install() {
 
     if (( tool == ENVUP_RC_DEGRADED )); then
         log_warn "[$mod] degraded: $_ENG_REASON"
-        (( tool_missing )) && [[ -n "$VERIFY_BIN" ]] &&
+        [[ "$scope" == config && -n "$VERIFY_BIN" ]] &&
             log_hint "the config is linked — it works as soon as $VERIFY_BIN exists"
         _engine_record degraded || { _engine_install_failure "$mod" record "could not record installed module"; return 1; }
         _engine_install_note "$mod" degraded complete "$_ENG_REASON" || return 1

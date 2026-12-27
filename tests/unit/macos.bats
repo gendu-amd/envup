@@ -28,11 +28,11 @@ SH
     [ "$(manifest_get uv provider)" = preinstalled ]
 }
 
-@test "missing gh and uv without brew are degraded and coreutils skips Linux" {
+@test "missing gh and uv without brew fail and coreutils skips Linux" {
     ENVUP_OS=linux ENVUP_PLATFORM=linux run "$REPO_ROOT/envup" install gh uv coreutils
-    [ "$status" -eq 0 ]
-    [ "$(manifest_get gh state)" = degraded ]
-    [ "$(manifest_get uv state)" = degraded ]
+    [ "$status" -eq 1 ]
+    [ "$(manifest_install_get gh state)" = failed ]
+    [ "$(manifest_install_get uv state)" = failed ]
     [ "$(manifest_install_get coreutils state)" = skipped ]
 }
 

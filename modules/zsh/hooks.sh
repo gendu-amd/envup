@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install Oh-My-Zsh/plugins, then make zsh the interactive default.
+# Install Oh-My-Zsh/plugins, keep login shell changes opt-in.
 
 _zsh_omz() {
     # An empty ~/.oh-my-zsh directory is not a valid installation.
@@ -12,11 +12,9 @@ _zsh_omz() {
         log_warn "offline: Oh My Zsh unavailable, using basic shell settings"
         return 0
     fi
-    if [[ -d "$HOME/.oh-my-zsh" ]]; then
-        # shellcheck disable=SC2088  # literal ~ is display text, not a path to expand
-        log_warn "~/.oh-my-zsh exists but has no oh-my-zsh.sh; moving it aside"
-        mv "$HOME/.oh-my-zsh" "$HOME/.oh-my-zsh.envup-bak.$$" \
-            || { log_error "could not move the broken ~/.oh-my-zsh aside"; return 1; }
+    if [[ -e "$HOME/.oh-my-zsh" || -L "$HOME/.oh-my-zsh" ]]; then
+        log_warn "preserving existing Oh My Zsh directory without a framework"
+        return 0
     fi
 
     log_step "installing Oh-My-Zsh"
@@ -29,7 +27,7 @@ _zsh_omz() {
         log_hint "re-run 'envup install zsh' once the network is back"
         return 0
     fi
-    net_run_logged "oh-my-zsh installer" -- sh "$tmp" --unattended
+    KEEP_ZSHRC=yes CHSH=no RUNZSH=no net_run_logged "oh-my-zsh installer" -- sh "$tmp" --unattended
     local rc=$?
     rm -f "$tmp"
     (( rc == 0 )) || { log_warn "the Oh-My-Zsh installer failed (rc=$rc) — continuing without it"; return 0; }
@@ -46,39 +44,31 @@ pre_install() {
     submodule_ensure zsh "${dirs[@]}"
 }
 
-# chsh can fail for managed accounts; the bash shim is the fallback.
 _zsh_make_default() {
-    local zsh_path; zsh_path="$(bin_path zsh)" || return 0
+    local path; path="$(bin_path zsh)" || return 1
+    [[ "${SHELL:-}" != "$path" ]] || return 0
+    chsh -s "$path" </dev/null || { log_error "chsh failed; check /etc/shells and account permissions"; return 1; }
+}
 
-    local current; current="$(getent passwd "$USER" 2>/dev/null | cut -d: -f7)"
-    [[ -n "$current" ]] || current="$SHELL"
-    if [[ "$current" == "$zsh_path" ]]; then
-        log_info "zsh is already your login shell"
-    elif [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then
-        log_info "[dry-run] would set the login shell to zsh where possible"
-    elif [[ "$ENVUP_PRIV" == root ]]; then
-        # chsh requires /etc/shells; stdin is closed to prevent prompting.
-        grep -qxF "$zsh_path" /etc/shells 2>/dev/null || echo "$zsh_path" >>/etc/shells 2>/dev/null
-        if chsh -s "$zsh_path" </dev/null >/dev/null 2>&1; then
-            log_success "login shell changed to zsh (effective next login)"
-        else
-            log_warn "chsh failed; the ~/.bashrc shim below covers it"
-        fi
-    else
-        # Never invoke a password-prompting non-root chsh.
-        log_info "login shell left as-is (a non-root chsh needs a password)"
-        log_hint "to set it yourself: chsh -s $zsh_path"
-    fi
-
-    [[ "${ENVUP_DRY_RUN:-0}" == 1 ]] && return 0
-    block_set "$HOME/.bashrc" zsh-default <<'SHIM' || return 1
+# v0.2 appended this exact block. Refuse to delete edits or incomplete markers.
+restore_block() {
+    local file="$HOME/.bashrc" actual expected
+    [[ -f "$file" ]] || return 0
+    _block_markers zsh-default
+    grep -qF "$_BLK_BEGIN" "$file" || return 0
+    actual="$(awk -v start="$_BLK_BEGIN" -v end="$_BLK_END" '$0==start {show=1} show; $0==end {show=0}' "$file")" || return 1
+    expected="$(cat <<'SHIM'
+# >>> envup:zsh-default >>>
 # Drop interactive bash into zsh (covers logins where chsh cannot change the
 # shell, e.g. LDAP accounts). Escape with: NO_ZSH=1 bash
 if [ -z "$ZSH_VERSION" ] && [ -t 1 ] && [ -z "$NO_ZSH" ] && command -v zsh >/dev/null 2>&1; then
     exec zsh
 fi
+# <<< envup:zsh-default <<<
 SHIM
-    log_info "bash->zsh shim installed in ~/.bashrc (escape: NO_ZSH=1 bash)"
+)"
+    if [[ "$actual" != "$expected" || -L "$file" ]]; then ownership_conflict "$file"; return 1; fi
+    block_del "$file" zsh-default
 }
 
 plan_actions() {
@@ -87,7 +77,6 @@ plan_actions() {
 
 post_install() {
     [[ "${scope:-both}" != both ]] && return 0
-    _zsh_make_default || return 1
     log_hint "open a new terminal (or 'exec zsh') to load the config"
     log_hint "'envup <Tab>' completes — make sure ~/.local/bin is on PATH"
     return 0
@@ -95,8 +84,7 @@ post_install() {
 
 post_uninstall() {
     [[ "${scope:-both}" == tools ]] && return 0
-    block_del "$HOME/.bashrc" zsh-default || return 1
-    log_info "removed the bash->zsh shim from ~/.bashrc (the login shell is left as-is)"
+    restore_block || return 1
     log_info "the zsh package and Oh-My-Zsh are kept"
     log_info "backups, if any: $HOME/.dotfiles_backup/"
     return 0

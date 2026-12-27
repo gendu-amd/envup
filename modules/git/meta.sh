@@ -10,7 +10,7 @@ SELF_DEPS=()
 VERIFY_BIN="git"
 
 PROVIDERS=(system manual)
-MANUAL_HINT="ask an admin for the 'git' package — envup will link the config regardless"
+MANUAL_HINT="ask an admin for git or use --config-only"
 
 LINKS=("modules/git/files/.gitconfig:$HOME/.gitconfig")
 

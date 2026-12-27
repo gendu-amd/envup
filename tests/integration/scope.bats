@@ -105,3 +105,50 @@ SH
     [ "$(manifest_get nvim state)" = degraded ]
     [ "$(manifest_get nvim scope)" = config ]
 }
+
+@test "only an explicit full Zsh request can change the login shell" {
+    export SHELL=/bin/bash ENVUP_OFFLINE=1
+    stub_bin chsh <<'SH'
+#!/bin/sh
+echo "$*" >> "$HOME/changes"
+SH
+    stub_bin zsh <<'SH'
+#!/bin/sh
+echo zsh 5.9
+SH
+    run "$cli" install git --set-shell
+    [ "$status" -ne 0 ]
+    run "$cli" install zsh --tools-only --set-shell
+    [ "$status" -ne 0 ]
+    run "$cli" plan zsh --set-shell
+    [ "$status" -eq 0 ]
+    [[ "$output" == *chsh* ]]
+    "$cli" install zsh
+    [ ! -e "$HOME/.bashrc" ]
+    [ ! -e "$HOME/changes" ]
+    "$cli" install zsh --set-shell
+    [ "$(cat "$HOME/changes")" = "-s $STUB_BIN/zsh" ]
+    [ ! -e "$HOME/.bashrc" ]
+}
+
+@test "server fails without required tmux and still supplies independent tools" {
+    export ENVUP_OFFLINE=1 ENVUP_PRIV=none
+    for name in zsh fzf rg fd jq bat zoxide; do
+        stub_bin "$name" <<'SH'
+#!/bin/sh
+echo version 1.0
+SH
+    done
+    stub_bin tmux <<'SH'
+#!/bin/sh
+exit 1
+SH
+    run "$cli" install -p server
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"failed:   tmux"* ]]
+    [ "$(manifest_install_get tmux phase)" = tool ]
+    [ ! -e "$HOME/.tmux.conf" ]
+    [ "$(manifest_get zoxide state)" = ok ]
+    [ "$(manifest_get zsh state)" = degraded ]
+    [ ! -e "$HOME/.bashrc" ]
+}

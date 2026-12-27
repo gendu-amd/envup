@@ -84,6 +84,7 @@ restore_module() (
     local -a targets=()
     _engine_load "$m" || return 1
     scope="$(manifest_get "$m" scope)"
+    if [[ "$scope" != tools ]]; then _engine_hook restore_block || return 1; fi
     mapfile -t targets < <(ownership_targets "$m")
     if (( ! ${#targets[@]} )); then
         if [[ "$scope" == config || "$scope" == both ]] && (( ${#LINKS[@]} )); then

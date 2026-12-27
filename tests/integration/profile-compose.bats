@@ -36,3 +36,12 @@ teardown() {
     [ ! -e "$TEST_HOME/.gitconfig" ]
     [ ! -e "$TEST_HOME/.local/state/envup/installed" ]
 }
+
+@test "container and server profiles compose with explicit modules" {
+    HOME="$TEST_HOME" run "$REPO_ROOT/envup" plan -p container
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"install order: git zsh fzf ripgrep fd jq"* ]]
+    HOME="$TEST_HOME" run "$REPO_ROOT/envup" plan -p server nvim
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"install order: git zsh fzf ripgrep fd jq tmux bat zoxide nvim"* ]]
+}

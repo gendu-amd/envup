@@ -243,8 +243,7 @@ submodule_ensure() {
         [[ -d "$d" && -n "$(ls -A "$d" 2>/dev/null)" ]] || miss+=("$(basename "$d")")
     done
     if (( ${#miss[@]} )); then
-        log_error "[$mod] plugins missing or empty: ${miss[*]}"
+        log_warn "[$mod] plugins missing or empty: ${miss[*]}"
         log_hint "git -C $ENVUP_HOME submodule update --init --recursive"
-        return 1
     fi
 }

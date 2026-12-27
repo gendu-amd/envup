@@ -10,7 +10,7 @@ SELF_DEPS=(git curl)
 
 VERIFY_BIN="zsh"
 PROVIDERS=(system manual)
-MANUAL_HINT="ask an admin for the 'zsh' package — envup will link the config regardless"
+MANUAL_HINT="ask an admin for zsh or use --config-only"
 
 # Entries are name:Oh-My-Zsh-subdirectory.
 ZSH_PLUGINS=(
@@ -31,7 +31,7 @@ LINKS=(
     "envup:$ENVUP_LOCAL_BIN/envup"
 )
 for _e in "${ZSH_PLUGINS[@]}"; do
-    LINKS+=("modules/zsh/files/plugins/${_e%%:*}:$HOME/.oh-my-zsh/custom/${_e##*:}/${_e%%:*}")
+    LINKS+=("?modules/zsh/files/plugins/${_e%%:*}:$HOME/.oh-my-zsh/custom/${_e##*:}/${_e%%:*}")
 done
 unset _e
 

@@ -12,7 +12,7 @@ VERIFY_BIN="tmux"
 # Older tmux only supports -V.
 VERIFY_VERSION_ARG="-V"
 PROVIDERS=(system manual)
-MANUAL_HINT="ask an admin for the 'tmux' package — envup will link ~/.tmux.conf regardless"
+MANUAL_HINT="ask an admin for tmux or use --config-only"
 
 # Keep in sync with @plugin entries in files/.tmux.conf.
 TMUX_PLUGINS=(
@@ -25,7 +25,7 @@ TMUX_PLUGINS=(
 
 LINKS=("modules/tmux/files/.tmux.conf:$HOME/.tmux.conf")
 for _p in "${TMUX_PLUGINS[@]}"; do
-    LINKS+=("modules/tmux/files/plugins/${_p%%/*}:$HOME/.tmux/plugins/${_p%%/*}")
+    LINKS+=("?modules/tmux/files/plugins/${_p%%/*}:$HOME/.tmux/plugins/${_p%%/*}")
 done
 unset _p
 

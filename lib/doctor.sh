@@ -73,7 +73,7 @@ _doctor_repo() {
             [[ -n "$(ls -A "$ENVUP_HOME/$p" 2>/dev/null)" ]] || empty+=("$p")
         done < <(git -C "$ENVUP_HOME" config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null)
         if (( ${#empty[@]} )); then
-            _doc_issue "${#empty[@]} submodule(s) not checked out: ${empty[*]}"
+            _doc_note "${#empty[@]} submodule(s) not checked out: ${empty[*]}"
             if (( fix )); then
                 if ! net_run "git submodule" -- git -C "$ENVUP_HOME" submodule update --init --recursive -- "${empty[@]}"; then
                     _doc_issue "submodule checkout failed"

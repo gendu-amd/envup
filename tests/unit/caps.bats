@@ -69,16 +69,14 @@ EOF
     [ "$elapsed" -lt 15 ]
 }
 
-@test "caps: passwordless sudo is recognised as usable" {
-    [ "$EUID" -ne 0 ] || skip "running as root; there is no sudo path to test"
+@test "caps: default detection never invokes passwordless sudo" {
     stub_bin sudo <<'EOF'
 #!/bin/sh
-while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
-[ $# -eq 0 ] && exit 0
-exec "$@"
+touch "$HOME/called"
 EOF
     run lib_in_env -u ENVUP_PRIV -- 'printf %s "$ENVUP_PRIV"'
-    [ "$output" = sudo ]
+    if (( EUID )); then [ "$output" = none ]; else [ "$output" = root ]; fi
+    [ ! -e "$HOME/called" ]
 }
 
 @test "caps: no sudo binary at all means no route to root" {
@@ -107,7 +105,7 @@ while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
 [ $# -eq 0 ] && exit 0
 exec "$@"
 EOF
-    run lib_in_env -u ENVUP_PRIV -u ENVUP_PRIV_KEEP_ENV https_proxy=http://proxy:3128 \
+    run lib_in_env -u ENVUP_PRIV_KEEP_ENV ENVUP_PRIV=sudo https_proxy=http://proxy:3128 \
         -- 'printf "%s|%s" "$ENVUP_PRIV_KEEP_ENV" "${ENVUP_PRIV_ARGV[*]}"'
     [ "$output" = "1|sudo -n -E" ]
 }
@@ -125,7 +123,7 @@ while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
 [ $# -eq 0 ] && exit 0
 exec "$@"
 EOF
-    run lib_in_env -u ENVUP_PRIV -u ENVUP_PRIV_KEEP_ENV https_proxy=http://proxy:3128 \
+    run lib_in_env -u ENVUP_PRIV_KEEP_ENV ENVUP_PRIV=sudo https_proxy=http://proxy:3128 \
         -- 'printf "|%s|%s|" "$ENVUP_PRIV_KEEP_ENV" "${ENVUP_PRIV_ARGV[*]}"'
     [[ "$output" == *"|0|sudo -n|"* ]]      # -E dropped, sudo still usable
     [[ "$output" == *"refuses -E"* ]]       # and the user is told why
@@ -139,8 +137,8 @@ while [ $# -gt 0 ]; do case "$1" in -*) shift ;; *) break ;; esac; done
 [ $# -eq 0 ] && exit 0
 exec "$@"
 EOF
-    run lib_in_env -u ENVUP_PRIV -u ENVUP_PRIV_KEEP_ENV -u http_proxy -u https_proxy \
-        -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
+    run lib_in_env -u ENVUP_PRIV_KEEP_ENV -u http_proxy -u https_proxy \
+        -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY ENVUP_PRIV=sudo \
         -- 'printf %s "${ENVUP_PRIV_ARGV[*]}"'
     [ "$output" = "sudo -n" ]
 }

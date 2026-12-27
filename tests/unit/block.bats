@@ -173,15 +173,14 @@ EOF
     export ENVUP_PRIV=none SHELL=/bin/bash
 }
 
-@test "zsh install propagates shim refusal without claiming success" {
+@test "zsh never modifies Bash startup by default" {
     zsh_hook_fixture
     mv "$TARGET" "$ENVUP_HOME/shared-rc"
     ln -s "$ENVUP_HOME/shared-rc" "$TARGET"
     run engine_install zsh
-    [ "$status" -eq 1 ]
+    [ "$status" -eq "$ENVUP_RC_DEGRADED" ]
     [[ "$output" != *'shim installed'* ]]
-    [[ "$output" == *'post_install failed'* ]]
-    ! manifest_has zsh
+    manifest_has zsh
     [ -L "$TARGET" ]
     [ "$(cat "$ENVUP_HOME/shared-rc")" = $'line1\nline2' ]
 }

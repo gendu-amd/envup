@@ -60,6 +60,12 @@ install_modules() {
     local -a order=()
     local -A requires=() results=() scopes=()
     build_install_plan "${want[@]}" || return 1
+    if (( ${set_shell:-0} )); then
+        if [[ "${requested:-both}" != both || " ${order[*]} " != *" zsh "* ]]; then
+            log_error "--set-shell requires a full Zsh installation"; return 1
+        fi
+        log_info "change login shell with chsh -s <zsh>"
+    fi
     local -a selected=()
     for m in "${order[@]}"; do
         scopes[$m]="${requested:-both}"
@@ -112,6 +118,9 @@ install_modules() {
     # Where the links were made from. doctor compares it against where envup is
     # running from, and turns "twenty dangling symlinks" into "the repo moved".
     local state_rc=0
+    if (( ${set_shell:-0} )) && [[ "${results[zsh]}" == ok || "${results[zsh]}" == degraded ]]; then
+        ( _engine_load zsh && _zsh_make_default ) || state_rc=1
+    fi
     if ! preview_enabled && ! manifest_set_root "$ENVUP_HOME"; then
         log_error "could not record checkout root"; state_rc=1
     fi

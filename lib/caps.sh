@@ -91,23 +91,10 @@ _caps_libc() {
 ENVUP_LIBC="${ENVUP_LIBC:-$(_caps_libc)}"
 
 # ---- privilege -----------------------------------------------------------
-# Values:
-#   root              already uid 0; run privileged commands directly
-#   sudo              sudo works without a password; safe to use unattended
-#   sudo-interactive  sudo needs a password and we have a terminal to type into
-#   none              no path to root — providers must find a user-space route
-_caps_priv() {
-    (( EUID == 0 )) && { printf 'root'; return 0; }
-    have sudo || { printf 'none'; return 0; }
-
-    _caps_capped 5 sudo -n true 2>/dev/null && { printf 'sudo'; return 0; }
-
-    # Distinguish a password prompt with a TTY from no sudo rights.
-    local why; why="$(_caps_capped 5 sudo -nv 2>&1)"
-    if [[ "$why" == *password* && -t 0 ]]; then printf 'sudo-interactive'; return 0; fi
-    printf 'none'
-}
-ENVUP_PRIV="${ENVUP_PRIV:-$(_caps_priv)}"
+# Do not probe sudo. Only an explicitly selected privilege mode can use it.
+if [[ -z "${ENVUP_PRIV:-}" ]]; then
+    if (( EUID == 0 )); then ENVUP_PRIV=root; else ENVUP_PRIV=none; fi
+fi
 
 # proxy_env_set — true when this shell carries proxy settings that a privileged
 # command would need to inherit to reach anything.
