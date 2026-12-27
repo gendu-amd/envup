@@ -40,6 +40,16 @@ while [[ -L "$_envup_source" ]]; do
 done
 ENVUP_HOME="$(cd -P "$(dirname "$_envup_source")" && pwd)"; export ENVUP_HOME
 unset _envup_source _envup_link_dir
+# caps.sh loads before option parsing. Suppress the optional sudo proxy
+# probe on commands that cannot install packages, even with ENVUP_PRIV=sudo.
+case "${1:-}" in
+    install|upgrade)
+        if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then ENVUP_PRIV_KEEP_ENV=0; fi
+        for arg; do
+            case "$arg" in -n|--dry-run|--config-only) ENVUP_PRIV_KEEP_ENV=0 ;; esac
+        done ;;
+    *) ENVUP_PRIV_KEEP_ENV=0 ;;
+esac
 source "$ENVUP_HOME/lib.sh"
 export ENVUP_BACKUP_DIR
 

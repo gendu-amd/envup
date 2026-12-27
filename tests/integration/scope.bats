@@ -152,3 +152,26 @@ SH
     [ "$(manifest_get zsh state)" = degraded ]
     [ ! -e "$HOME/.bashrc" ]
 }
+
+@test "config-only carries identity without Git" {
+    printf '[user]\n name = Existing\n' > "$HOME/.gitconfig"
+    local real_git="$(command -v git)"
+    isolate_path cksum tar
+    rm "$TEST_TMP/isolated-bin/git"
+    "$cli" install git --config-only
+    [ "$(manifest_get git state)" = degraded ]
+    [ "$("$real_git" config --global --includes user.name)" = Existing ]
+}
+
+@test "preview and config-only never probe sudo even with a proxy" {
+    stub_bin sudo <<'SH'
+#!/bin/sh
+touch "$HOME/sudo-ran"
+SH
+    export ENVUP_PRIV=sudo https_proxy=http://proxy.invalid
+    unset ENVUP_PRIV_KEEP_ENV
+    "$cli" plan git
+    "$cli" install git -n
+    "$cli" install git --config-only
+    [ ! -e "$HOME/sudo-ran" ]
+}

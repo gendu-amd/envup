@@ -354,6 +354,8 @@ legacy Bash block can be removed without touching surrounding user lines.
 
 Git retains `~/.gitconfig.local` and verifies generated defaults against its
 machine-local copy. Move private edits out of managed files before retrying.
+If Git is unavailable during config-only installation, envup copies a prior
+regular Git config into the private layer only when that layer is absent.
 
 To share a machine-specific tmux setting, copy
 `modules/tmux/files/hosts/example.conf.template` to the current hostname and

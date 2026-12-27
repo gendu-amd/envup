@@ -121,6 +121,17 @@ post_install() {
 
     local tmp
     tmp="$(mktemp "$cfg.XXXXXX")" || return 1
+    # With no Git parser, retain an existing regular config as the private
+    # layer. Never infer identity from a template or write to an existing override.
+    if ! have git; then
+        ownership_read "$HOME/.gitconfig" || { rm -f "$tmp"; return 1; }
+        if [[ "${_original:-}" == file ]]; then
+            if ! cat "${_backup:?}" > "$tmp" || ! ln "$tmp" "$cfg"; then rm -f "$tmp"; return 1; fi
+            rm -f "$tmp"
+            log_info "preserved previous Git settings in $cfg"
+            return 0
+        fi
+    fi
     # Git escapes special characters. Never supply an example as a real identity.
     if ! cat > "$tmp" <<'EOF'
 # Private Git identity. Set any missing fields before committing.
