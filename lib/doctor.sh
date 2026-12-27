@@ -141,7 +141,7 @@ _doctor_modules() {
         probe="$(health_probe "$m")"
         state="$(health_field "$probe" state)"
         tool="$(health_field "$probe" tool)"
-        detail="$(printf '%s\n' "$probe" | awk -F'\t' '$1 == "tool" { print $3; exit }')"
+        detail="$(health_field "$probe" tool 3)"
         case "$(health_field "$probe" check)" in
             degraded) _doc_note "[$m] $(health_field "$probe" check 3)" ;;
             broken|unknown) _doc_issue "[$m] $(health_field "$probe" check 3)" ;;

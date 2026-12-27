@@ -59,3 +59,23 @@ log_init() {
     ENVUP_LOG_FILE="$ENVUP_LOG_DIR/$1_$(date +%Y%m%d_%H%M%S).log"; export ENVUP_LOG_FILE
     log_info "log: $ENVUP_LOG_FILE"
 }
+
+show_latest_log() {
+    local follow="$1"
+    local dir="$ENVUP_LOG_DIR"
+    # After shared-HOME state became host-scoped, keep old logs discoverable
+    # until this host has written its first new one. Reading logs must not itself
+    # create or migrate state.
+    if [[ ! -d "$dir" && -n "${ENVUP_LEGACY_STATE_DIR:-}" && -d "$ENVUP_LEGACY_STATE_DIR/logs" ]]; then
+        dir="$ENVUP_LEGACY_STATE_DIR/logs"
+    fi
+    [[ -d "$dir" ]] || { log_info "no logs yet"; return 0; }
+    # ls -t is the pragmatic way to pick the newest log; names are our own
+    # timestamped files, so the non-alphanumeric caveat behind SC2012 doesn't apply.
+    local latest
+    # shellcheck disable=SC2012
+    latest=$(ls -1t "$dir" 2>/dev/null | head -1)
+    [[ -n "$latest" ]] || { log_info "no logs yet"; return 0; }
+    log_info "latest: $dir/$latest"
+    if [[ $follow == 1 ]]; then tail -f "$dir/$latest"; else cat "$dir/$latest"; fi
+}

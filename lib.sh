@@ -41,10 +41,15 @@ for _p in "$_ENVUP_LIB"/providers/*.sh; do
 done
 unset _p
 
+# shellcheck source=lib/install.sh
+source "$_ENVUP_LIB/install.sh"
+
 # The reporting half. It comes last because it reads the module contract through
 # engine.sh and reports on the state the providers left behind.
 # shellcheck source=lib/health.sh
 source "$_ENVUP_LIB/health.sh"
+# shellcheck source=lib/status.sh
+source "$_ENVUP_LIB/status.sh"
 # shellcheck source=lib/adopt.sh
 source "$_ENVUP_LIB/adopt.sh"
 # shellcheck source=lib/upgrade.sh

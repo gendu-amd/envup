@@ -156,3 +156,37 @@ upgrade_source() {
     _upgrade_source_result "$before"
     return 1
 }
+
+upgrade_modules() {
+    local ref="$1" keep="$2"; shift 2
+    local -a fwd=(${1+"$@"})
+    operation_begin upgrade || return 1
+
+    # upgrade_source reports its own reason — see lib/upgrade.sh, which knows
+    # the failures this repo's design actually produces (a config edited
+    # through its symlink, a HEAD left detached by an earlier --ref).
+    local ok=1
+    upgrade_source "$ref" || {
+        ok=0
+        [[ $keep == 1 ]] || { log_hint "use --keep-going to reinstall with the current source"; return 1; }
+    }
+
+    local -a inst=(); mapfile -t inst < <(manifest_list)
+    if (( ${#inst[@]} == 0 && ${#fwd[@]} == 0 )); then
+        log_info "nothing installed to upgrade"; return $(( 1 - ok ))
+    fi
+    preview_enabled && fwd+=(--dry-run)
+    # Older checkouts must reject an unsupported locked request, not ignore it.
+    [[ "$ENVUP_TOOL_POLICY" == locked ]] && fwd+=(--tools locked)
+
+    # fwd is empty for a plain `envup upgrade`, and bash before 4.4 treats
+    # expanding an empty array under `set -u` as an unbound variable. The
+    # ${a[@]+...} form is how the rest of the codebase says "expand to nothing".
+    # Reload the entry point and libraries from the checkout we just selected.
+    _ENVUP_UPGRADE_OWNER="$$" "$BASH" "$ENVUP_HOME/envup" install "${fwd[@]+"${fwd[@]}"}" "${inst[@]}"; local rc=$?
+    if (( ok == 0 )); then echo; log_error "REMINDER: source update was incomplete; reinstalled the current checkout without rolling back its changes"; return 1; fi
+    if (( rc != 0 )); then
+        log_error "installation incomplete; source remains at $(git -C "$ENVUP_HOME" rev-parse HEAD 2>/dev/null); tool/config/plugin changes were not rolled back as a whole"
+    fi
+    return $rc
+}

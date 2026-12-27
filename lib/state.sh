@@ -78,15 +78,8 @@ check_checkout_owner() {
 # File changes extend beyond each short manifest write. Refuse a second
 # writer in this state directory, even when a stale lock looks abandoned.
 operation_begin() {
-    if preview_enabled; then
-        case "$1" in
-            doctor|uninstall) check_checkout_owner || return 1 ;;
-            install|upgrade) check_checkout_owner || log_warn "preview only, applying this plan would be refused" ;;
-        esac
-        return 0
-    fi
     local lock="$ENVUP_STATE_DIR/operation.lock" owner=""
-    if [[ -n "${_envup_operation_lock+x}" ]]; then
+    if ! preview_enabled && [[ -n "${_envup_operation_lock+x}" ]]; then
         mkdir -p "$ENVUP_STATE_DIR" || return 1
         if [[ "$1" == install && "${_ENVUP_UPGRADE_OWNER:-}" == "$PPID" && -f "$lock" && ! -L "$lock" ]]; then
             IFS= read -r owner < "$lock" || return 1
@@ -102,6 +95,7 @@ operation_begin() {
     case "$1" in
         install|uninstall|upgrade|doctor) check_checkout_owner || return 1 ;;
     esac
+    preview_enabled && return 0
     _envup_state_migrate || {
         log_error "could not initialise per-host state: $ENVUP_STATE_DIR"
         return 1

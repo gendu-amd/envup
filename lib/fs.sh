@@ -256,3 +256,31 @@ block_del() {
     [[ "${3:-}" == keep ]] && return 0
     created_reclaim "$file"
 }
+
+# Expand declared cache patterns, then validate each resolved destination.
+clean_caches() {
+    operation_begin clean || return 1
+
+    local m p g n=0 rc=0
+    for m in ${1+"$@"}; do
+        local -a paths=() got=() expanded=()
+        mapfile -t paths < <(module_meta "$m" CLEAN_PATHS)
+        for p in "${paths[@]}"; do
+            [[ -n "$p" ]] || continue
+            if [[ -e "$p" || -L "$p" ]]; then expanded=("$p")
+            else mapfile -t expanded < <(compgen -G "$p"); fi
+            for g in "${expanded[@]+"${expanded[@]}"}"; do
+                if cache_path_safe "$g"; then got+=("$g")
+                else log_error "[$m] refusing unsafe cache path: $g"; rc=1; fi
+            done
+        done
+        (( ${#got[@]} )) || continue
+        log_step "[$m] cleaning caches"
+        if preview_enabled; then for g in "${got[@]}"; do log_info "[dry-run] rm -rf $g"; done
+        elif rm -rf -- "${got[@]}"; then log_success "[$m] cleared ${#got[@]} path(s)"
+        else log_error "[$m] cache removal failed"; rc=1; fi
+        n=$((n + 1))
+    done
+    echo; (( n )) || log_info "nothing to clean"
+    return "$rc"
+}

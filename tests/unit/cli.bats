@@ -763,6 +763,9 @@ _parser_opts() {
     manifest_add fixture
     manifest_set_root "$TEST_TMP/original"
     for action in install uninstall upgrade; do
+        run "$ENVUP_HOME/envup" "$action" -n fixture
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"another checkout"* ]]
         run "$ENVUP_HOME/envup" "$action" fixture
         [ "$status" -ne 0 ]
         [[ "$output" == *"another checkout"* ]]
