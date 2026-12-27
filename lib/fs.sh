@@ -80,7 +80,7 @@ safe_link_optional() { _link "$1" "$2" optional; }
 _link() {
     local src="$1" dst="$2" mode="${3:-required}" bak=""
     [[ "$src" != /* ]] && src="$ENVUP_HOME/$src"
-    if [[ ! -e "$src" ]]; then
+    if ! link_source_ready "$src"; then
         [[ "$mode" == optional ]] && { log_info "skip optional (not present): $src"; return 0; }
         log_error "source not found: $src"; log_hint "did you 'git clone --recursive'?"; return 1
     fi

@@ -92,7 +92,7 @@ _health_probe() (
         st="$(health_link_state "$src" "$dst")"
         # An optional link whose source was never checked out is not a fault —
         # that is what the '?' means.
-        (( opt )) && [[ "$st" == missing && ! -e "$ENVUP_HOME/$src" ]] && st=skipped
+        if (( opt )) && ! link_source_ready "$src"; then st=skipped; fi
         printf 'link\t%s\t%s\t%s\n' "$st" "$dst" "$src"
         case "$st" in ok|skipped) ;; *) bad=1 ;; esac
     done

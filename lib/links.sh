@@ -3,6 +3,17 @@
 # LINKS entries are "<repo-relative source>:<absolute destination>". A leading
 # '?' marks the source as optional (missing is a warning, not an error) — used
 # for submodule content that may not be checked out.
+link_source_ready() {
+    local src="$1"
+    [[ "$src" == /* ]] || src="$ENVUP_HOME/$src"
+    [[ -e "$src" ]] || return 1
+    if [[ "$src" == */files/plugins/* && -d "$src" ]]; then
+        local -a files=("$src"/*)
+        [[ -e "${files[0]:-}" ]] || return 1
+    fi
+    return 0
+}
+
 _engine_links() {
     local entry src dst opt rc=0
     for entry in "${LINKS[@]+"${LINKS[@]}"}"; do

@@ -183,3 +183,11 @@ SH
     [ "$(cat "$HOME/foo")" = original ]
     [ ! -L "$HOME/foo" ]
 }
+
+@test "empty optional plugin checkouts do not take over user directories" {
+    mkdir -p "$ENVUP_HOME/modules/test/files/plugins/foo" "$HOME/plugin"
+    echo private > "$HOME/plugin/data"
+    safe_link_optional modules/test/files/plugins/foo "$HOME/plugin"
+    [ ! -L "$HOME/plugin" ]
+    [ "$(cat "$HOME/plugin/data")" = private ]
+}
