@@ -165,20 +165,28 @@ _clangd_select_container() {
     return 1
 }
 
+_clangd_output() {
+    local project_name key
+    project_name="$(printf '%s' "${1##*/}" | tr -c 'A-Za-z0-9._-' '_')"
+    key="$project_name-$(printf '%s' "$1" | cksum | awk '{print $1}')"
+    printf '%s/%s/compile_commands.json\n' "$(_clangd_cache_root)" "$key"
+}
+
+# With only index and root, remove the entry. Publish only a complete file.
 _clangd_index_set() {
-    local index="$1" root="$2" database="$3" drivers="$4" id="$5" name="$6" source_db="$7" source_mtime="$8"
-    local tmp line existing
-    mkdir -p "${index%/*}" || return 1
+    local index="$1" root="$2" tmp line
+    [[ ! -L "$index" && ( ! -e "$index" || -f "$index" ) ]] || return 1
     tmp="$(mktemp "$index.tmp.XXXXXX")" || return 1
-    if [[ -r "$index" ]]; then
+    if [[ -e "$index" ]]; then
         while IFS= read -r line || [[ -n "$line" ]]; do
-            existing="${line%%$'\t'*}"
-            [[ "$existing" == "$root" ]] || printf '%s\n' "$line"
-        done <"$index" >"$tmp"
+            [[ "${line%%$'\t'*}" == "$root" ]] || printf '%s\n' "$line" || { rm -f "$tmp"; return 1; }
+        done <"$index" >"$tmp" || { rm -f "$tmp"; return 1; }
     fi
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-        "$root" "$database" "$drivers" "$id" "$name" "$source_db" "$source_mtime" >>"$tmp"
-    mv -f "$tmp" "$index"
+    if (( $# > 2 )); then
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$root" "$3" "$4" "$5" "$6" "$7" "$8" >>"$tmp" ||
+            { rm -f "$tmp"; return 1; }
+    fi
+    mv -f "$tmp" "$index" || { rm -f "$tmp"; return 1; }
 }
 
 _clangd_index_record() {
@@ -232,12 +240,12 @@ EOF
     IFS=$'\t' read -r id name <<<"$selection"
     _clangd_candidate_maps "$mounts" "$id" "$maps"
 
-    local cache_root key project_name output compiler mapped drivers="" value
+    local cache_root output compiler mapped drivers="" value
     cache_root="$(_clangd_cache_root)"
-    project_name="$(basename "$root")"
-    project_name="$(printf '%s' "$project_name" | tr -c 'A-Za-z0-9._-' '_')"
-    key="$project_name-$(printf '%s' "$root" | cksum | awk '{print $1}')"
-    output="$cache_root/$key/compile_commands.json"
+    output="$(_clangd_output "$root")"
+    if [[ -L "${output%/*}" || -L "$cache_root/index.tsv" ]]; then
+        log_error "refusing redirected clangd cache"; rm -rf "$tmp"; return 1
+    fi
 
     if preview_enabled; then
         log_info "[dry-run] translate $database -> $output"
@@ -297,7 +305,7 @@ _clangd_status() {
 }
 
 _clangd_clean() {
-    local root record database index tmp line existing cache_root
+    local root record database index cache_root
     local target=""
     while (( $# )); do case "$1" in
         -n|--dry-run) export ENVUP_DRY_RUN=1 ;;
@@ -309,19 +317,14 @@ _clangd_clean() {
     cache_root="$(_clangd_cache_root)"; index="$cache_root/index.tsv"
     record="$(_clangd_index_record "$root")" || { log_info "no envup clangd cache for $root"; return; }
     IFS=$'\t' read -r _ database _ <<<"$record"
-    case "$database" in "$cache_root"/*/compile_commands.json) ;; *) log_error "refusing unexpected cache path: $database"; return 1 ;; esac
     local dir="${database%/*}"
-    if [[ "${dir%/*}" != "$cache_root" || "${dir##*/}" == .* || -L "$dir" || -L "$index" ]]; then
-        log_error "refusing unexpected cache directory: $dir"; return 1
+    if [[ "$database" != "$(_clangd_output "$root")" || -L "$dir" || -L "$index" ]]; then
+        log_error "refusing unexpected cache path: $database"; return 1
     fi
-    if preview_enabled; then log_info "[dry-run] remove $dir and its index entry"; return 0; fi
-    rm -rf -- "$dir" || return 1
-    tmp="$(mktemp "$index.tmp.XXXXXX")" || return 1
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        existing="${line%%$'\t'*}"
-        [[ "$existing" == "$root" ]] || printf '%s\n' "$line"
-    done <"$index" >"$tmp"
-    mv -f "$tmp" "$index" || return 1
+    if preview_enabled; then log_info "[dry-run] remove $database and its index entry"; return 0; fi
+    rm -f -- "$database" || return 1
+    rmdir "$dir" 2>/dev/null || true
+    _clangd_index_set "$index" "$root" || return 1
     log_success "removed clangd cache for $root"
 }
 

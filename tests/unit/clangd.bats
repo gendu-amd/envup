@@ -71,6 +71,9 @@ teardown() { common_teardown; }
 
 @test "clangd status and clean use the project cache without Docker" {
     "$REPO_ROOT/envup" clangd sync "$PROJECT" >/dev/null
+    local database
+    database="$(cut -f2 "$HOME/.cache/nvim/envup/clangd/index.tsv")"
+    touch "${database%/*}/keep"
     rm "$STUB_BIN/docker"
 
     run "$REPO_ROOT/envup" clangd status "$PROJECT"
@@ -79,6 +82,8 @@ teardown() { common_teardown; }
 
     run "$REPO_ROOT/envup" clangd clean "$PROJECT"
     [ "$status" -eq 0 ]
+    [ ! -e "$database" ]
+    [ -f "${database%/*}/keep" ]
     run "$REPO_ROOT/envup" clangd status "$PROJECT"
     [ "$status" -ne 0 ]
 }
