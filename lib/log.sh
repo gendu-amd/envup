@@ -116,6 +116,34 @@ _envup_state_migrate() {
     fi
 }
 
+# File changes extend beyond each short manifest write. Refuse a second
+# writer in this state directory, even when a stale lock looks abandoned.
+operation_begin() {
+    preview_enabled && return 0
+    local lock="$ENVUP_STATE_DIR/operation.lock" owner=""
+    if [[ -n "${_envup_operation_lock+x}" ]]; then
+        mkdir -p "$ENVUP_STATE_DIR" || return 1
+        if [[ "$1" == install && "${_ENVUP_UPGRADE_OWNER:-}" == "$PPID" && -f "$lock" && ! -L "$lock" ]]; then
+            IFS= read -r owner < "$lock" || return 1
+            [[ "$owner" == "$PPID" ]] || { log_error "upgrade lost lock: $lock"; return 1; }
+        elif [[ ! -e "$lock" && ! -L "$lock" ]] &&
+             (set -C; printf '%s\n' "$$" > "$lock") 2>/dev/null; then
+            _envup_operation_lock="$lock"
+        else
+            log_error "another operation may be active; inspect $lock before retrying"
+            return 1
+        fi
+    fi
+    log_init "$1"
+}
+
+operation_unlock() {
+    local lock="${_envup_operation_lock:-}" owner
+    [[ -n "$lock" && -f "$lock" && ! -L "$lock" ]] || return 0
+    IFS= read -r owner < "$lock" || return 1
+    [[ "$owner" != "$$" ]] || rm -f "$lock" || log_error "could not release $lock"
+}
+
 # One timestamped log file per command (reused if already open).
 log_init() {
     preview_enabled && return 0

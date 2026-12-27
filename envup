@@ -84,7 +84,7 @@ EOF
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
-    log_init install || return 1
+    operation_begin install || return 1
 
     local -a want=()
     [[ -n "$profile" ]] && { load_profile "$profile" || return 1; want+=("${MODULES[@]}"); }
@@ -183,7 +183,7 @@ cmd_uninstall() {
         -*) log_error "unknown option: $1"; return 1 ;;
         *)  mods+=("$1"); shift ;;
     esac; done
-    log_init uninstall || return 1
+    operation_begin uninstall || return 1
 
     (( all == 1 )) && mapfile -t mods < <(manifest_list)
     (( ${#mods[@]} )) || { log_error "no modules given (use --all or list names)"; return 1; }
@@ -227,7 +227,7 @@ EOF
             return 0 ;;
         *) fwd+=("$1"); shift ;;
     esac; done
-    log_init upgrade || return 1
+    operation_begin upgrade || return 1
 
     # upgrade_source reports its own reason — see lib/upgrade.sh, which knows
     # the failures this repo's design actually produces (a config edited
@@ -251,7 +251,7 @@ EOF
     # expanding an empty array under `set -u` as an unbound variable. The
     # ${a[@]+...} form is how the rest of the codebase says "expand to nothing".
     # Reload the entry point and libraries from the checkout we just selected.
-    "$BASH" "$ENVUP_HOME/envup" install "${fwd[@]+"${fwd[@]}"}" "${inst[@]}"; local rc=$?
+    _ENVUP_UPGRADE_OWNER="$$" "$BASH" "$ENVUP_HOME/envup" install "${fwd[@]+"${fwd[@]}"}" "${inst[@]}"; local rc=$?
     if (( ok == 0 )); then echo; log_error "REMINDER: source update was incomplete; reinstalled the current checkout without rolling back its changes"; return 1; fi
     if (( rc != 0 )); then
         log_error "installation incomplete; source remains at $(git -C "$ENVUP_HOME" rev-parse HEAD 2>/dev/null); tool/config/plugin changes were not rolled back as a whole"
@@ -392,7 +392,7 @@ cmd_clean() {
     elif (( ${#tgt[@]} == 0 )); then
         mapfile -t tgt < <(modules_available)
     fi
-    log_init clean || return 1
+    operation_begin clean || return 1
 
     local m p g n=0 rc=0
     for m in "${tgt[@]}"; do
@@ -456,6 +456,11 @@ cmd_log() {
 cmd_doctor() { doctor_main ${1+"$@"}; }
 cmd_adopt()  { adopt_main  ${1+"$@"}; }
 cmd_clangd() { clangd_main ${1+"$@"}; }
+
+# A CLI writer owns the operation lock until exit. Library-only probes do
+# not acquire it. The upgrade child borrows it only from its direct parent.
+_envup_operation_lock=""
+trap 'operation_unlock' EXIT
 
 # ---- dispatch ------------------------------------------------------------
 usage() {

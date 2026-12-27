@@ -75,7 +75,7 @@ EOF
 
     # Moves content between files and runs `git checkout --`; that belongs in
     # the log alongside install and upgrade.
-    log_init adopt || return 1
+    operation_begin adopt || return 1
 
     local -a rows=(); mapfile -t rows < <(health_drift)
     if (( ${#rows[@]} == 0 )); then

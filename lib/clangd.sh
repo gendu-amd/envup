@@ -207,7 +207,7 @@ EOF
         *) [[ -z "$target" ]] || { log_error "only one project path may be given"; return 1; }; target="$1"; shift ;;
     esac; done
 
-    log_init clangd-sync || return 1
+    operation_begin clangd-sync || return 1
 
     have docker || { log_error "docker is required for clangd sync"; return 1; }
     have nvim || { log_error "nvim is required to translate the JSON database safely"; return 1; }
@@ -301,7 +301,7 @@ _clangd_clean() {
         -*) log_error "unknown option: $1"; return 1 ;;
         *) [[ -z "$target" ]] || { log_error "only one project path may be given"; return 1; }; target="$1" ;;
     esac; shift; done
-    log_init clangd-clean || return 1
+    operation_begin clangd-clean || return 1
     root="$(_clangd_project_root "${target:-$PWD}")" || return 1
     cache_root="$(_clangd_cache_root)"; index="$cache_root/index.tsv"
     record="$(_clangd_index_record "$root")" || { log_info "no envup clangd cache for $root"; return; }

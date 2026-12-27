@@ -267,7 +267,8 @@ EOF
         log_info "[dry-run] inspecting only, no repairs will be applied"
         fix=0
     fi
-    log_init doctor || return 1
+    if (( fix )); then operation_begin doctor || return 1
+    else log_init doctor || return 1; fi
 
     _DOC_ISSUES=0; _DOC_NOTES=0; _DOC_FIX_FAILURES=0
     _doctor_env

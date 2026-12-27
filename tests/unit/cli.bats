@@ -684,3 +684,22 @@ _parser_opts() {
     [ "$status" -eq 1 ]
     [ ! -e "$HOME/escaped" ]
 }
+
+@test "a concurrent writer blocks installation before hooks but permits inspection and preview" {
+    mk_module test
+    echo 'DESCRIPTION=fixture' >> "$ENVUP_HOME/modules/test/meta.sh"
+    echo 'pre_install() { if ! preview_enabled; then touch "$HOME/hook"; fi; }' > "$ENVUP_HOME/modules/test/hooks.sh"
+    mkdir -p "$ENVUP_STATE_DIR"
+    echo 99999999 > "$ENVUP_STATE_DIR/operation.lock"
+    run "$ENVUP_HOME/envup" install test
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"operation.lock"* ]]
+    [ ! -e "$HOME/hook" ]
+    [ "$(cat "$ENVUP_STATE_DIR/operation.lock")" = 99999999 ]
+    "$ENVUP_HOME/envup" status --json >/dev/null
+    "$ENVUP_HOME/envup" install test -n
+    rm "$ENVUP_STATE_DIR/operation.lock"
+    "$ENVUP_HOME/envup" install test
+    [ -e "$HOME/hook" ]
+    [ ! -e "$ENVUP_STATE_DIR/operation.lock" ]
+}
