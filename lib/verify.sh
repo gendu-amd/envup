@@ -39,6 +39,12 @@ bin_path() {
     return 1
 }
 
+# Even --version can initialize the Nvim log or a GitHub CLI device ID.
+_version_probe() {
+    # shellcheck disable=SC2086  # a module may need a multiword version flag
+    NVIM_LOG_FILE=/dev/null GH_TELEMETRY=0 GH_NO_UPDATE_NOTIFIER=1 "$1" ${VERIFY_VERSION_ARG:---version}
+}
+
 # bin_runs <name> — does this binary actually execute on this machine? Being on
 # PATH and +x is not the same thing: a prebuilt binary linked against a newer
 # glibc than the host has gets installed happily and then dies on every call
@@ -46,10 +52,7 @@ bin_path() {
 # cheapest way to make it prove itself.
 bin_runs() {
     local p; p="$(bin_path "$1")" || return 1
-    # Unquoted on purpose: a module may need more than one word ("version -q").
-    # shellcheck disable=SC2086
-    # Nvim initializes its state log even for --version; probes must not write it.
-    NVIM_LOG_FILE=/dev/null "$p" ${VERIFY_VERSION_ARG:---version} >/dev/null 2>&1
+    _version_probe "$p" >/dev/null 2>&1
 }
 
 # bin_version <name> — first dotted number the tool prints. Deliberately loose
@@ -63,11 +66,9 @@ bin_runs() {
 bin_version() {
     local p; p="$(bin_path "$1")" || return 1
     local v out
-    # shellcheck disable=SC2086
-    out="$(NVIM_LOG_FILE=/dev/null "$p" ${VERIFY_VERSION_ARG:---version} 2>/dev/null)" || return 1
+    out="$(_version_probe "$p" 2>/dev/null)" || return 1
     v="$(printf '%s\n' "$out" | head -3 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"
-    # shellcheck disable=SC2086
-    [[ -n "$v" ]] || v="$(NVIM_LOG_FILE=/dev/null "$p" ${VERIFY_VERSION_ARG:---version} 2>&1 >/dev/null |
+    [[ -n "$v" ]] || v="$(_version_probe "$p" 2>&1 >/dev/null |
         head -3 | grep -oE '[0-9]+(\.[0-9]+)+' | head -1)"
     [[ -n "$v" ]] || return 1
     printf '%s' "$v"

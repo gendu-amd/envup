@@ -105,3 +105,20 @@ _no_config_symlinks() {
         [ "$(cat "$HOME/.gitconfig")" = mine ]
     done
 }
+
+@test "plan suppresses gh version telemetry without creating any HOME entries" {
+    export HOME="$TEST_HOME" XDG_STATE_HOME="$TEST_HOME/.local/state"
+    mkdir "$HOME/bin"
+    cat > "$HOME/bin/gh" <<'SH'
+#!/bin/sh
+if [ "${GH_TELEMETRY:-}" != 0 ]; then
+    mkdir -p "$XDG_STATE_HOME/gh"
+    touch "$XDG_STATE_HOME/gh/device-id"
+fi
+echo 'gh version 2.102.1'
+SH
+    chmod +x "$HOME/bin/gh"
+    PATH="$HOME/bin:$PATH" run "$REPO_ROOT/envup" plan gh
+    [ "$status" -eq 0 ]
+    [ ! -e "$XDG_STATE_HOME" ]
+}
