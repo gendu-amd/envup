@@ -5,7 +5,9 @@ All notable changes to envup are documented here. The project follows
 
 ## [Unreleased]
 
-### 0.2.0 candidate
+## [0.2.0] - 2026-12-27
+
+### Highlights
 
 - Refuse changes from a second active checkout and check configuration
   destinations before installation or repair. Reject mixed removal scopes.
@@ -23,8 +25,6 @@ All notable changes to envup are documented here. The project follows
   release archives with BSD utilities.
 - Reduce repeated metadata and manifest reads. Translate clangd paths at mount
   boundaries and preserve adjacent files during cache cleanup.
-
-### Initial baseline
 
 ### Added
 
@@ -153,4 +153,5 @@ All notable changes to envup are documented here. The project follows
 - Failed uninstall operations retain their manifest entry and report unlink or
   state-removal errors instead of claiming completion.
 
-[Unreleased]: https://github.com/gendu-amd/envup/tree/main
+[Unreleased]: https://github.com/gendu-amd/envup/compare/v0.2.0...main
+[0.2.0]: https://github.com/gendu-amd/envup/releases/tag/v0.2.0
