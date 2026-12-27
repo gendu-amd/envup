@@ -42,26 +42,27 @@ _authoring_unknown_fields() {
     return "$n"
 }
 
-# authoring_module <mod> — prints the number of issues found; logs each one.
+# Print the issue count. Return nonzero if metadata cannot be loaded safely
+# for the cross-module checks, even if other modules are still usable.
 authoring_module() {
     local m="$1" dir="$ENVUP_HOME/modules/$1" n=0 f d p e src dst
 
-    [[ -f "$dir/meta.sh" ]] || { log_error "[$m] no meta.sh"; echo 1; return; }
+    [[ -f "$dir/meta.sh" ]] || { log_error "[$m] no meta.sh"; echo 1; return 1; }
     for f in "$dir/meta.sh" "$dir/hooks.sh"; do
         [[ -f "$f" ]] || continue
         "${BASH:-bash}" -n "$f" 2>/dev/null || { log_error "[$m] $(basename "$f"): syntax error"; n=$((n+1)); }
     done
-    (( n )) && { echo "$n"; return; }
+    (( n )) && { echo "$n"; return 1; }
 
     # authoring_main already calls this function in a subshell. Load once for
     # all field checks, after rejecting actions and malformed source.
     if _module_meta_has_actions "$dir/meta.sh"; then
         log_error "[$m] meta.sh runs install steps — meta.sh is declarative, use hooks.sh"
-        echo 1; return
+        echo 1; return 1
     fi
     local NAME="" DESCRIPTION="" DEPENDS=() PROVIDERS=() LINKS=() CLEAN_PATHS=()
     # shellcheck source=/dev/null
-    source "$dir/meta.sh" >/dev/null || { log_error "[$m] cannot load meta.sh"; echo 1; return; }
+    source "$dir/meta.sh" >/dev/null || { log_error "[$m] cannot load meta.sh"; echo 1; return 1; }
     [[ -n "$NAME" ]] || { log_error "[$m] meta.sh: missing NAME"; n=$((n+1)); }
     if [[ -n "$NAME" && "$NAME" != "$m" ]]; then
         log_error "[$m] NAME must match the module directory"; n=$((n+1))
@@ -181,6 +182,7 @@ authoring_main() {
     (( ${#mods[@]} )) || mapfile -t mods < <(modules_available)
 
     local total=0 m one _known_fields
+    local -a checked=()
     _known_fields=" $(_authoring_fields | tr '\n' ' ')"
 
     for m in "${mods[@]}"; do
@@ -188,11 +190,14 @@ authoring_main() {
         # logs has to go to stderr. log_error and log_warn already do; keep it
         # that way if you add one.
         module_exists "$m" || { log_error "invalid module: $m"; return 1; }
-        one="$(authoring_module "$m")" || return 1
+        if one="$(authoring_module "$m")"; then checked+=("$m"); fi
         [[ "$one" =~ ^[0-9]+$ ]] || { log_error "[$m] validation failed"; return 1; }
         total=$((total + one))
     done
-    (( total )) || total="$(authoring_links_unique "${mods[@]}")" || return 1
+    if (( ${#checked[@]} )); then
+        one="$(authoring_links_unique "${checked[@]}")" || return 1
+        total=$((total + one))
+    fi
 
     echo
     if (( total )); then
