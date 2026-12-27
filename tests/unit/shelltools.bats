@@ -194,13 +194,23 @@ EOF
     [ ! -e "$ENVUP_LOCAL_BIN/bat" ]
 }
 
-@test "bat: uninstall takes back the shim it created" {
+@test "bat: only remove the alias actually created by envup" {
     load_module bat
-    mkdir -p "$ENVUP_LOCAL_BIN"
-    ln -sf /usr/bin/batcat "$ENVUP_LOCAL_BIN/bat"
-    run post_uninstall
-    [ "$status" -eq 0 ]
-    [ ! -e "$ENVUP_LOCAL_BIN/bat" ]
+    isolate_path
+    stub_bin batcat <<'EOF'
+#!/bin/sh
+echo 1.0
+EOF
+    post_install
+    [ -L "$ENVUP_LOCAL_BIN/bat" ]
+    post_uninstall
+    [ ! -L "$ENVUP_LOCAL_BIN/bat" ]
+    ln -s /other/batcat "$ENVUP_LOCAL_BIN/bat"
+    post_uninstall
+    [ -L "$ENVUP_LOCAL_BIN/bat" ]
+    run post_install
+    [ "$status" -ne 0 ]
+    [ "$(readlink "$ENVUP_LOCAL_BIN/bat")" = /other/batcat ]
 }
 
 @test "bat: uninstall does not touch a bat that is not our shim" {

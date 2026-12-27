@@ -7,7 +7,11 @@ _git_generated_owned() {
     [[ ! -L "$GIT_GENERATED" && -f "$GIT_GENERATED" &&
        ! -L "$ENVUP_STATE_DIR/git-generated" && -f "$ENVUP_STATE_DIR/git-generated" ]] || return 1
     IFS= read -r owner < "$ENVUP_STATE_DIR/git-generated" || return 1
-    [[ "$owner" == "# envup repo: $ENVUP_HOME" ]] && cmp -s "$GIT_GENERATED" "$ENVUP_STATE_DIR/git-generated"
+    if [[ "$owner" != "# envup repo: $ENVUP_HOME" ]]; then
+        local old; old="$(manifest_root)"
+        [[ -n "$old" && ! -f "$old/envup" && "$owner" == "# envup repo: $old" ]] || return 1
+    fi
+    cmp -s "$GIT_GENERATED" "$ENVUP_STATE_DIR/git-generated"
 }
 
 validate_config() {

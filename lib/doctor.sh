@@ -14,7 +14,12 @@ _doc_note()  { log_warn  "$*"; _DOC_NOTES=$((_DOC_NOTES + 1)); }
 # _doctor_relink <mod> — rebuild every link the module declares. safe_link still
 # backs up anything real it finds in the way, so this can be pointed at a
 # 'foreign' target without losing the user's file.
-_doctor_relink() { ( _engine_load "$1" >/dev/null && _engine_hook prepare_config && _engine_links ); }
+_doctor_relink() (
+    _engine_load "$1" >/dev/null && _engine_hook prepare_config && _engine_links || return 1
+    if (( _DOC_REPO_MOVED )) && [[ "$1" == git ]] && _git_generated_owned; then
+        _git_write_generated
+    fi
+)
 
 # ---- the environment around envup ----------------------------------------
 _doctor_env() {

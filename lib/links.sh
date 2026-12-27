@@ -41,3 +41,23 @@ _engine_unlinks() {
     return "$rc"
 }
 
+# Debian executable names are tool aliases, independent of configuration.
+tool_alias() {
+    local executable="$1" dst="$ENVUP_LOCAL_BIN/$1" real
+    if bin_path "$executable" >/dev/null; then preview_enabled || bin_runs "$executable"; return; fi
+    real="$(bin_path "$2")" || return 0
+    if [[ -e "$dst" || -L "$dst" ]]; then ownership_conflict "$dst"; return 1; fi
+    if preview_enabled; then log_info "[dry-run] would link $dst -> $real"; return 0; fi
+    mkdir -p "$ENVUP_LOCAL_BIN" && ln -s "$real" "$dst" || return 1
+    created_note "alias $dst -> $real" || { rm -f "$dst"; return 1; }
+    log_success "[$executable] linked $dst -> $real"
+}
+
+remove_tool_alias() {
+    local dst="$ENVUP_LOCAL_BIN/$1" key
+    [[ -L "$dst" ]] || return 0
+    key="alias $dst -> $(readlink "$dst")"
+    grep -qxF "$key" "$(_created_ledger)" 2>/dev/null || return 0
+    if preview_enabled; then log_info "[dry-run] remove $dst"; return 0; fi
+    rm -f "$dst" && created_forget "$key"
+}

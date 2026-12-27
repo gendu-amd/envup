@@ -154,13 +154,23 @@ EOF
     [ ! -e "$ENVUP_LOCAL_BIN/fd" ]
 }
 
-@test "fd: uninstall takes back the shim it created" {
+@test "fd: only remove the alias actually created by envup" {
     load_module fd
-    mkdir -p "$ENVUP_LOCAL_BIN"
-    ln -sf /usr/bin/fdfind "$ENVUP_LOCAL_BIN/fd"
-    run post_uninstall
-    [ "$status" -eq 0 ]
-    [ ! -e "$ENVUP_LOCAL_BIN/fd" ]
+    isolate_path
+    stub_bin fdfind <<'EOF'
+#!/bin/sh
+echo 1.0
+EOF
+    post_install
+    [ -L "$ENVUP_LOCAL_BIN/fd" ]
+    post_uninstall
+    [ ! -L "$ENVUP_LOCAL_BIN/fd" ]
+    ln -s /other/fdfind "$ENVUP_LOCAL_BIN/fd"
+    post_uninstall
+    [ -L "$ENVUP_LOCAL_BIN/fd" ]
+    run post_install
+    [ "$status" -ne 0 ]
+    [ "$(readlink "$ENVUP_LOCAL_BIN/fd")" = /other/fdfind ]
 }
 
 @test "fd: uninstall does not touch an fd that is not our shim" {

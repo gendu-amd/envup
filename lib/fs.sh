@@ -84,23 +84,6 @@ _link() {
         [[ "$mode" == optional ]] && { log_info "skip optional (not present): $src"; return 0; }
         log_error "source not found: $src"; log_hint "did you 'git clone --recursive'?"; return 1
     fi
-    # A legacy directory link can make backing up dst move a checkout source.
-    # Resolve its parent separately: resolving dst would follow valid file links.
-    local parent checkout
-    parent="$(dirname "$dst")"
-    # Resolve the nearest existing parent even when mkdir would add several levels.
-    while [[ ! -d "$parent" && "$parent" != / && "$parent" != . ]]; do
-        parent="$(dirname "$parent")"
-    done
-    parent="$(_realpath "$parent")"
-    checkout="$(_realpath "$ENVUP_HOME")"
-    # Dry-run leaves module directory migrations unapplied and never writes links.
-    if [[ "${_migrating_parent:-}" != "${dst%/*}" ]] &&
-       [[ "$parent" == "$checkout" || "$parent" == "$checkout"/* ]]; then
-        log_error "refusing link into checkout through destination parent: $dst"
-        log_hint "preserve and replace the parent directory link before retrying"
-        return 1
-    fi
     if [[ "${_migrating_parent:-}" == "${dst%/*}" ]] && preview_enabled; then
         log_info "[dry-run] link $dst -> $src after directory migration"; return 0
     fi
@@ -110,6 +93,8 @@ _link() {
     fi
     if [[ -n "${NAME:-}" ]]; then
         ownership_claim "$NAME" "$dst" link "$src" "$same" || return 1
+    else
+        checked_parent "$dst" || return 1
     fi
     if (( same )); then log_info "already linked: $dst"; return 0; fi
     if preview_enabled; then
@@ -128,7 +113,7 @@ _link() {
         mv "$dst" "$bak" || { log_error "backup failed: $dst"; return 1; }
         log_info "backup: $dst -> $bak"
     fi
-    mkdir -p "$(dirname "$dst")" || return 1
+    mkdir -p "${dst%/*}" || return 1
     if ! ln -s "$src" "$dst"; then
         if [[ -n "${bak:-}" && ! -e "$dst" && ! -L "$dst" ]]; then
             if mv "$bak" "$dst"; then ownership_write "$dst" || log_error "cannot clear $dst"
@@ -250,6 +235,11 @@ created_reclaim() {
     if [[ ! -L "$f" && -f "$f" && ! -s "$f" ]]; then
         rm -f "$f" && log_success "removed the empty $f envup created" || return 1
     fi
+    created_forget "$f"
+}
+
+created_forget() {
+    local f="$1" ledger; ledger="$(_created_ledger)"
     { grep -vxF "$f" "$ledger" || true; } >"$ledger.tmp" && mv -f "$ledger.tmp" "$ledger" || return 1
     [[ -s "$ledger" ]] || rm -f "$ledger"
 }

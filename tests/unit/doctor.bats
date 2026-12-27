@@ -249,3 +249,16 @@ LINKS=("files/thing:$HOME/.thing")'
         [ ! -e "$ENVUP_BACKUP_DIR" ]
     done
 }
+
+@test "doctor relocates a recorded link after a real move and retains its original backup" {
+    mk_meta cfg 'LINKS=("files/thing:$HOME/.thing")'
+    echo mine > "$HOME/.thing"
+    engine_install cfg
+    local old="$ENVUP_HOME"
+    mv "$old" "$TEST_TMP/moved"
+    export ENVUP_HOME="$TEST_TMP/moved"
+    doctor_main --fix
+    [ "$(readlink "$HOME/.thing")" = "$ENVUP_HOME/files/thing" ]
+    restore_module cfg
+    [ "$(cat "$HOME/.thing")" = mine ]
+}

@@ -52,6 +52,13 @@ physical_parent() {
     printf '%s%s' "$PWD" "$tail"
 }
 
+checked_parent() {
+    _parent="$(physical_parent "$1")" || { ownership_conflict "$1"; return 1; }
+    if [[ "$_parent" == "$ENVUP_HOME" || "$_parent" == "$ENVUP_HOME"/* ]]; then
+        log_error "refusing link into checkout through destination parent: $1"; return 1
+    fi
+}
+
 original_type() {
     if [[ -L "$1" ]]; then echo symlink
     elif [[ -f "$1" ]]; then echo file
@@ -108,6 +115,16 @@ ownership_claim() {
     local mod="$1" dst="$2" kind="$3" proof="$4" legacy="${5:-0}"
     [[ "$proof" != *[[:cntrl:]]* ]] || { ownership_conflict "$dst"; return 1; }
     ownership_read "$dst" || return 1
+    if [[ "${_DOC_REPO_MOVED:-0}" == 1 && "$_owner" == "$mod" && "$kind" == link &&
+          "$_kind" == link && "$_proof" != "$proof" ]]; then
+        local old; old="$(manifest_root)"
+        if [[ -n "$old" && ! -f "$old/envup" && "$_proof" == "$old/${proof#"$ENVUP_HOME/"}" ]] &&
+           ownership_matches "$dst" && backup_intact "$dst"; then
+            if ! preview_enabled && [[ -L "$dst" ]]; then rm -f "$dst" || return 1; fi
+            _proof="$proof"
+            ownership_write "$dst" "$mod" || return 1
+        fi
+    fi
     if [[ -n "$_owner" ]]; then
         [[ "$_owner" == "$mod" && "$_kind" == "$kind" && "$_proof" == "$proof" ]] ||
             { ownership_conflict "$dst"; return 1; }
@@ -120,10 +137,7 @@ ownership_claim() {
             ownership_conflict "$dst"; return 1
         fi
     fi
-    _parent="$(physical_parent "$dst")" || { ownership_conflict "$dst"; return 1; }
-    if [[ "$_parent" == "$ENVUP_HOME" || "$_parent" == "$ENVUP_HOME"/* ]]; then
-        ownership_conflict "$dst"; return 1
-    fi
+    checked_parent "$dst" || return 1
     _kind="$kind"; _proof="$proof"; _backup=-; _sum=-; _store=-
     _original="$(original_type "$dst")" || { ownership_conflict "$dst"; return 1; }
     if [[ "$legacy" == 1 ]]; then

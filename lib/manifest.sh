@@ -124,7 +124,9 @@ manifest_get() {
         path) col=6 ;; source_revision) col=7 ;; release_tag) col=8 ;; scope) col=9 ;;
         *) return 1 ;;
     esac
-    _manifest_rows | awk -F'\t' -v m="$1" -v c="$col" '$1 == m { print (c==9 && !$c ? "both" : $c); exit }'
+    local src; src="$(_manifest_read_file)"
+    [[ -n "$src" ]] || return 0
+    awk -F'\t' -v m="$1" -v c="$col" '$1 == m { print (c==9 && !$c ? "both" : $c); exit }' "$src"
 }
 
 # Installation attempts are comment records, independent of installed rows.
