@@ -81,6 +81,10 @@ SHIM
     log_info "bash->zsh shim installed in ~/.bashrc (escape: NO_ZSH=1 bash)"
 }
 
+plan_actions() {
+    if [[ "${scope:-both}" == both ]]; then log_info "prepare Oh My Zsh and plugin submodules"; fi
+}
+
 post_install() {
     [[ "${scope:-both}" != both ]] && return 0
     _zsh_make_default || return 1

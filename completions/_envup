@@ -4,6 +4,7 @@
 _envup() {
     local -a subcommands
     subcommands=(
+        'plan:Preview an installation'
         'install:Install modules (by profile or by name)'
         'uninstall:Remove installed modules'
         'upgrade:Pull latest config and reinstall'
@@ -32,8 +33,9 @@ _envup() {
         subcmd) _describe -t commands 'envup command' subcommands ;;
         args)
             case $words[1] in
-                install)
+                install|plan)
                     _arguments \
+                        '--tools-only[Provide executables only]' '--config-only[Deploy local configuration only]' \
                         '--tools[Tool version policy]:policy:(reuse locked)' \
                         '--profile[Use a profile]:profile:('"${_profiles[*]}"')' \
                         '-p[Use a profile]:profile:('"${_profiles[*]}"')' \

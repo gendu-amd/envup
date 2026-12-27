@@ -34,7 +34,7 @@ _engine_load() {
     # A hook left behind by a previously loaded module would silently run for
     # this one. envup installs modules sequentially in one process, so this is
     # not hypothetical.
-    unset -f validate_config prepare_config pre_install post_install pre_uninstall post_uninstall verify check_health
+    unset -f plan_actions prepare_tool validate_config prepare_config pre_install post_install pre_uninstall post_uninstall verify check_health
 
     [[ -f "$dir/meta.sh" ]] || { log_error "[$mod] no meta.sh"; return 1; }
     # shellcheck source=/dev/null
@@ -116,7 +116,7 @@ _engine_tool() {
         else
             log_info "[dry-run] would install $VERIFY_BIN via: ${_ENG_ROUTES[*]}${_ENG_TARGET_VERSION:+ (locked $_ENG_TARGET_VERSION)}"
         fi
-        _ENG_REASON="[dry-run] not installed"
+        _ENG_REASON="candidate providers: ${_ENG_ROUTES[*]} (remote availability and version unverified)"
         return 0
     fi
 
@@ -240,6 +240,18 @@ _engine_install_failure() {
 }
 
 engine_install() {
+    # shellcheck disable=SC2034  # shared with _link and rollback_links
+    local -a new_links=() link_sources=() link_backups=()
+    local rc=0
+    _engine_install "$@" || rc=$?
+    if (( rc != 0 && rc != ENVUP_RC_DEGRADED && rc != ENVUP_RC_SKIPPED )); then
+        rollback_links
+        log_warn "[$1] tool and plugin changes may remain"
+    fi
+    return "$rc"
+}
+
+_engine_install() {
     local mod="$1" scope="${2:-both}"
     _engine_install_note "$mod" running load "" || return 1
     _engine_load "$mod" || { _engine_install_failure "$mod" load "module could not be loaded"; return 1; }
@@ -254,6 +266,7 @@ engine_install() {
 
     _engine_install_note "$mod" running pre_install "" || return 1
     [[ "$scope" == tools ]] || _engine_hook prepare_config || { _engine_install_failure "$mod" pre_install "configuration preparation failed"; return 1; }
+    [[ "$scope" == config ]] || _engine_hook prepare_tool || return 1
     _engine_hook pre_install || { _engine_install_failure "$mod" pre_install "pre_install failed"; return 1; }
 
     _engine_install_note "$mod" running tool "" || return 1
@@ -265,14 +278,8 @@ engine_install() {
     fi
     (( tool == 1 )) && { _engine_install_failure "$mod" tool "$_ENG_REASON"; return 1; }
     log_info "[$mod] tool: $_ENG_REASON"
-    # Remembered separately from `tool`, which a hook may overwrite below: the
-    # "it works once the binary exists" hint is only true when the binary is
-    # what is missing.
     local tool_missing=$(( tool == ENVUP_RC_DEGRADED ))
 
-    # Config is linked whatever happened to the tool. That is what makes
-    # 'degraded' worth having: the machine is left correctly configured, so the
-    # moment the binary appears it just works.
     _engine_install_note "$mod" running links "" || return 1
     [[ "$scope" == tools ]] || _engine_links || { _engine_install_failure "$mod" links "linking failed"; return 1; }
 

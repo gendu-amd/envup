@@ -13,6 +13,10 @@ pre_install() {
     submodule_ensure tmux "${dirs[@]}"
 }
 
+plan_actions() {
+    if [[ "${scope:-both}" == both ]]; then log_info "prepare tmux plugin submodules"; fi
+}
+
 post_install() {
     [[ "${scope:-both}" != both ]] && return 0
     log_hint "reload: tmux source ~/.tmux.conf (or restart the server)"

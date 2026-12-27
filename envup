@@ -187,6 +187,7 @@ usage() {
 envup — your dev environment on any machine
 
 Usage: envup <command> [options]
+  plan       [-p PROFILE] [MODULE...]        Preview an installation
   install    [-p PROFILE] [-n] [MODULE...]   Install profile / modules
   uninstall  [-n] (--all | MODULE...)        Remove module symlinks
   upgrade    [-n] [-k] [-p PROFILE]          git pull + reinstall
@@ -203,6 +204,7 @@ EOF
 }
 
 case "${1:-}" in
+    plan)           shift; export ENVUP_DRY_RUN=1; cmd_install ${1+"$@"} ;;
     install)        shift; cmd_install   ${1+"$@"} ;;
     uninstall)      shift; cmd_uninstall ${1+"$@"} ;;
     upgrade)        shift; cmd_upgrade   ${1+"$@"} ;;

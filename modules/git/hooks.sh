@@ -10,6 +10,21 @@ _git_generated_owned() {
     [[ "$owner" == "# envup repo: $ENVUP_HOME" ]] && cmp -s "$GIT_GENERATED" "$ENVUP_STATE_DIR/git-generated"
 }
 
+validate_config() {
+    local record="$ENVUP_STATE_DIR/git-generated" file bak
+    for file in "$GIT_GENERATED" "$record"; do
+        if [[ -L "$file" || ( -e "$file" && ! -f "$file" ) ]]; then
+            log_error "unsafe generated configuration path: $file"; return 1
+        fi
+    done
+    if [[ -e "$GIT_GENERATED" ]] && ! _git_generated_owned; then
+        bak="$(backup_path "$GIT_GENERATED")"
+        backup_available "$bak" || return 1
+        log_info "backup $GIT_GENERATED -> $bak"
+    fi
+    log_info "generate $GIT_GENERATED; preserve $HOME/.gitconfig.local"
+}
+
 _git_write_generated() {
     local delta tmp record_tmp bak="" record="$ENVUP_STATE_DIR/git-generated"
     delta="$(bin_path delta 2>/dev/null || true)"

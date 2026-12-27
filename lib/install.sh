@@ -20,6 +20,31 @@ install_prerequisites() {
     pkg_install "${missing[@]}" || log_warn "could not install prerequisites (${missing[*]}) — modules will work around it"
 }
 
+# Plan in a subshell. Only read-only hooks and dry-run link/provider decisions
+# may run here. Never invoke arbitrary installation hooks for preview.
+plan_module() (
+    local m="$1" scope="$2" rc=0
+    export ENVUP_DRY_RUN=1
+    _engine_load "$m" || return 1
+    log_step "[$m] scope=$scope"
+    if [[ -n "$APPLIES_IF" ]] && ! eval "$APPLIES_IF"; then
+        log_info "skip: $APPLIES_IF"; return 0
+    fi
+    if [[ "$scope" != config ]]; then
+        _engine_hook prepare_tool || return 1
+        _engine_tool || rc=$?
+        if (( rc == 1 )); then log_error "$_ENG_REASON"; return 1; fi
+        log_info "tool: $_ENG_REASON"
+    else
+        log_info "local config only (no provisioning or downloads)"
+    fi
+    if [[ "$scope" != tools ]]; then
+        _engine_hook validate_config || return 1
+        _engine_links || return 1
+    fi
+    _engine_hook plan_actions
+)
+
 install_modules() {
     local profile="$1"; shift
     operation_begin install || return 1
@@ -50,9 +75,12 @@ install_modules() {
     (( ${#selected[@]} )) || return 0
     order=("${selected[@]}")
     authoring_main "${order[@]}" || return 1
-    validate_config_targets "${order[@]}" || return 1
     log_info "install order: ${order[*]}"
 
+    for m in "${order[@]}"; do
+        plan_module "$m" "${scopes[$m]}" || { log_error "[$m] configuration preflight failed"; return 1; }
+    done
+    preview_enabled && return 0
     install_prerequisites "${order[@]}" || return 1
 
     local d

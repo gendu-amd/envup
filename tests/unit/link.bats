@@ -156,8 +156,8 @@ teardown() { common_teardown; }
 @test "safe_link: dry-run preserves checkout files behind a directory alias" {
     ln -s "$ENVUP_HOME/files" "$HOME/old"
     ENVUP_DRY_RUN=1 run safe_link "files/foo" "$HOME/old/foo"
-    [ "$status" -eq 0 ]
-    [[ "$output" == *"[dry-run] link"* ]]
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"refusing link into checkout"* ]]
     [ "$(cat "$ENVUP_HOME/files/foo")" = source-content ]
     [ ! -e "$ENVUP_BACKUP_DIR" ]
 }

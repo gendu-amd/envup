@@ -1,6 +1,10 @@
 #!/bin/bash
 # Refresh git's generated pager config after delta becomes available.
 
+plan_actions() {
+    if [[ "${scope:-both}" == both ]]; then log_info "refresh managed Git pager if applicable"; fi
+}
+
 post_install() {
     [[ "${scope:-both}" != both ]] && return 0
     # A standalone tool install must not change an unrelated Git configuration.

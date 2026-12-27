@@ -1,6 +1,10 @@
 #!/bin/bash
 # atuin hooks: seed the new history DB from whatever history already exists.
 
+plan_actions() {
+    if [[ "${scope:-both}" == both ]]; then log_info "import existing shell history if present"; fi
+}
+
 post_install() {
     [[ "${scope:-both}" != both ]] && return 0
     local bin

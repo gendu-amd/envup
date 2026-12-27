@@ -68,6 +68,13 @@ backup_path() {
     printf '%s/%s' "$ENVUP_BACKUP_DIR" "$rel"
 }
 
+backup_available() {
+    if [[ -e "$1" || -L "$1" ]]; then log_error "backup already exists: $1"; return 1; fi
+    local parent="${1%/*}"
+    while [[ -n "$parent" && ! -e "$parent" && ! -L "$parent" ]]; do parent="${parent%/*}"; done
+    [[ -d "$parent" && ! -L "$parent" && -w "$parent" ]] || { log_error "unsafe backup parent: $1"; return 1; }
+}
+
 safe_link()          { _link "$1" "$2" required; }
 safe_link_optional() { _link "$1" "$2" optional; }
 _link() {
@@ -88,24 +95,32 @@ _link() {
     parent="$(_realpath "$parent")"
     checkout="$(_realpath "$ENVUP_HOME")"
     # Dry-run leaves module directory migrations unapplied and never writes links.
-    if [[ "${ENVUP_DRY_RUN:-0}" != 1 ]] &&
+    if [[ "${_migrating_parent:-}" != "${dst%/*}" ]] &&
        [[ "$parent" == "$checkout" || "$parent" == "$checkout"/* ]]; then
         log_error "refusing link into checkout through destination parent: $dst"
         log_hint "preserve and replace the parent directory link before retrying"
         return 1
     fi
+    if [[ "${_migrating_parent:-}" == "${dst%/*}" ]] && preview_enabled; then
+        log_info "[dry-run] link $dst -> $src after directory migration"; return 0
+    fi
     # Compare the raw target before resolving paths.
     if [[ -L "$dst" ]] && { [[ "$(readlink "$dst" 2>/dev/null)" == "$src" ]] || paths_same "$dst" "$src"; }; then
         log_info "already linked: $dst"; return 0
     fi
-    if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then log_info "[dry-run] link $dst -> $src"; return 0; fi
+    if preview_enabled; then
+        if [[ -e "$dst" || -L "$dst" ]]; then
+            bak="$(backup_path "$dst")"
+            backup_available "$bak" || return 1
+            log_info "[dry-run] backup $dst -> $bak"
+        fi
+        log_info "[dry-run] link $dst -> $src"; return 0
+    fi
     # Preserve every pre-existing destination, including dangling symlinks.
     if [[ -e "$dst" || -L "$dst" ]]; then
         bak="$(backup_path "$dst")"
         mkdir -p "${bak%/*}" || return 1
-        if [[ -e "$bak" || -L "$bak" ]]; then
-            log_error "backup already exists: $bak; refusing to replace $dst"; return 1
-        fi
+        backup_available "$bak" || return 1
         mv "$dst" "$bak" || { log_error "backup failed: $dst"; return 1; }
         log_info "backup: $dst -> $bak"
     fi
@@ -116,7 +131,23 @@ _link() {
         fi
         return 1
     fi
+    if declare -p new_links >/dev/null 2>&1; then
+        new_links+=("$dst"); link_sources+=("$src"); link_backups+=("$bak")
+    fi
     log_success "linked: $dst"
+}
+
+rollback_links() {
+    local i dst bak
+    for ((i=${#new_links[@]}-1; i>=0; i--)); do
+        dst="${new_links[i]}"; bak="${link_backups[i]}"
+        if [[ -L "$dst" && "$(readlink "$dst")" == "${link_sources[i]}" ]]; then
+            rm -f "$dst" || { log_error "cannot roll back $dst"; continue; }
+        fi
+        if [[ -n "$bak" && ! -e "$dst" && ! -L "$dst" ]]; then
+            mv "$bak" "$dst" || log_error "restore $dst from $bak"
+        fi
+    done
 }
 
 # Cache declarations are trusted metadata, but must not escape their cache

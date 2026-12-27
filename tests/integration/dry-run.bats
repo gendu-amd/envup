@@ -72,3 +72,36 @@ _no_config_symlinks() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"install order"* ]]
 }
+
+@test "plan equals install preview and protects the whole selection before writing" {
+    export HOME="$TEST_HOME" ENVUP_BACKUP_DIR="$TEST_HOME/backups"
+    export XDG_CONFIG_HOME="$HOME/.config" ENVUP_STATE_DIR="$HOME/state"
+    export ENVUP_PRIV=none
+    mkdir "$HOME/blocked"
+    for name in curl wget sudo brew chsh; do
+        printf '#!/bin/sh\necho called >> "$HOME/calls"\nexit 1\n' > "$HOME/blocked/$name"
+        chmod +x "$HOME/blocked/$name"
+    done
+    export PATH="$HOME/blocked:$PATH"
+    echo mine > "$HOME/.gitconfig"
+    run "$REPO_ROOT/envup" plan git nvim
+    [ "$status" -eq 0 ]
+    local plan="$output"
+    [[ "$plan" == *"backup"*"$ENVUP_BACKUP_DIR/.gitconfig"* ]]
+    run "$REPO_ROOT/envup" install git nvim -n
+    [ "$status" -eq 0 ]
+    [ "$output" = "$plan" ]
+    [ ! -e "$HOME/calls" ]
+    [ ! -e "$ENVUP_BACKUP_DIR" ]
+    [ ! -e "$ENVUP_STATE_DIR" ]
+    [ ! -e "$XDG_CONFIG_HOME" ]
+    mkdir "$ENVUP_BACKUP_DIR"
+    echo original > "$ENVUP_BACKUP_DIR/.gitconfig"
+    for op in plan install; do
+        run "$REPO_ROOT/envup" "$op" nvim git --config-only
+        [ "$status" -ne 0 ]
+        [[ "$output" == *"backup already exists"* ]]
+        [ ! -e "$XDG_CONFIG_HOME" ]
+        [ "$(cat "$HOME/.gitconfig")" = mine ]
+    done
+}

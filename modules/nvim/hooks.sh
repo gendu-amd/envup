@@ -1,8 +1,11 @@
 #!/bin/bash
 # Bootstrap lazy.nvim, restore pinned plugins, and install language tools.
 
-pre_install() {
-    [[ "${scope:-both}" == config ]] && return 0
+plan_actions() {
+    if [[ "${scope:-both}" == both ]]; then log_info "plugins and language tools per envup.json and cache policy"; fi
+}
+
+prepare_tool() {
     case "$ENVUP_LIBC" in
         glibc-*)
             if ! version_ge "${ENVUP_LIBC#glibc-}" "$NVIM_RELEASE_GLIBC_MIN"; then
@@ -22,6 +25,11 @@ validate_config() {
         return 1
     fi
     if [[ -e "$dst" || -L "$dst" ]]; then
+        if preview_enabled; then
+            # The legacy directory link is removed before child links are made.
+            _migrating_parent="$dst"
+            log_info "[dry-run] migrate $dst (backup: $(backup_path "$dst"))"
+        fi
         bak="$(backup_path "$dst")"
         if [[ -e "$bak" || -L "$bak" ]]; then
             log_error "backup already exists: $bak"; return 1

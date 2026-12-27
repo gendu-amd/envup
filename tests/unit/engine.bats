@@ -502,13 +502,13 @@ LINKS=("files/f:$HOME/.f")'
     done
 }
 
-@test "engine_install: a failed post hook leaves partial configuration and records its phase" {
+@test "engine_install: a failed post hook rolls back new links and records its phase" {
     mkdir -p "$ENVUP_HOME/files"; echo shared > "$ENVUP_HOME/files/config"
     mk_meta partial 'LINKS=("files/config:$HOME/.config-fixture")'
     mk_hooks partial 'post_install() { touch "$HOME/partial-work"; return 1; }'
     run engine_install partial
     [ "$status" -eq 1 ]
-    [ -L "$HOME/.config-fixture" ]
+    [ ! -L "$HOME/.config-fixture" ]
     [ -e "$HOME/partial-work" ]
     ! manifest_has partial
     [ "$(manifest_install_get partial state)" = failed ]
