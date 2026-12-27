@@ -96,6 +96,7 @@ Run `envup <command> --help` for all options.
 | `minimal` | zsh, git | containers and bare servers |
 | `standard` | minimal + terminal and search tools | default workstation/server setup |
 | `full` | standard + nvim, lazygit, yazi | complete terminal IDE |
+| `macos` | standard + coreutils, gh, uv | Mac development with Homebrew |
 
 | Module | Function |
 |---|---|
@@ -116,6 +117,9 @@ Run `envup <command> --help` for all options.
 | `nvim` | Neovim + NvChad, pinned plugins, LSP, formatting, sessions |
 | `lazygit` | Terminal UI for Git history, staging, branches, and rebases |
 | `yazi` | Fast terminal file manager; `y` keeps its final directory |
+| `coreutils` | Homebrew's GNU utilities, including `gtimeout` for macOS checks |
+| `gh` | GitHub CLI for pull requests, issues, and API access |
+| `uv` | Python project and environment management |
 
 Profiles are small Bash files in [`profiles/`](../profiles/). A custom profile can
 reuse another profile and append modules:

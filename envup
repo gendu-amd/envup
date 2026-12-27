@@ -75,7 +75,7 @@ cmd_install() {
         -h|--help) cat <<EOF
 Usage: envup install [-p PROFILE] [-n] [--tools reuse|locked] [MODULE...]
   No args        install the 'standard' profile
-  -p PROFILE     install a profile (minimal / standard / full)
+  -p PROFILE     install a profile (list profiles with 'envup status')
   MODULE...      install specific modules (unioned with --profile)
   -n, --dry-run  preview without changing anything
   --tools POLICY reuse compatible tools (default), or match GitHub release pins

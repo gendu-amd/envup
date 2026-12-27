@@ -28,3 +28,11 @@ teardown() {
     [ "$status" -eq 0 ]
     [[ "$output" == *"install order: zsh git tmux fzf ripgrep fd bat eza zoxide atuin delta direnv jq tealdeer nvim lazygit yazi"* ]]
 }
+
+@test "macos provides gtimeout first and composes with the full workstation tools" {
+    HOME="$TEST_HOME" ENVUP_PLATFORM=macos run "$REPO_ROOT/envup" install -p macos nvim lazygit yazi gh -n
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"install order: coreutils zsh git tmux fzf ripgrep fd bat eza zoxide atuin delta direnv jq tealdeer gh uv nvim lazygit yazi"* ]]
+    [ ! -e "$TEST_HOME/.gitconfig" ]
+    [ ! -e "$TEST_HOME/.local/state/envup/installed" ]
+}

@@ -43,6 +43,7 @@ if you keep another shell, then configure PATH and integrations yourself.
 | `minimal` | zsh, git |
 | `standard` (default) | minimal + terminal, search and CLI tools |
 | `full` | standard + nvim, lazygit, yazi |
+| `macos` | standard + coreutils, GitHub CLI, and uv |
 
 ```bash
 ./envup install --profile full

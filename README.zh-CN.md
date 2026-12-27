@@ -41,6 +41,7 @@ zsh 模块配置 Oh-My-Zsh、Powerlevel10k、Vi 模式及 Bash 转入 zsh 的接
 | `minimal` | zsh、git |
 | `standard`（默认） | minimal + 终端、搜索与 CLI 工具 |
 | `full` | standard + nvim、lazygit、yazi |
+| `macos` | standard + coreutils、GitHub CLI 和 uv |
 
 ```bash
 ./envup install --profile full
@@ -48,6 +49,14 @@ zsh 模块配置 Oh-My-Zsh、Powerlevel10k、Vi 模式及 Bash 转入 zsh 的接
 ```
 
 同时指定 profile 和模块时安装两者的并集。[完整模块列表](docs/guide.md#profiles-and-modules)。
+
+已有 Homebrew 和 Bash 的 Mac 可以运行 `./envup install --profile macos`，
+加 `--dry-run` 可预览。已有的 `gh` 和 `uv` 可以直接复用。Git 提交身份使用
+`~/.gitconfig.local`。用 SSH 做 Git 操作时使用已有密钥，需要通过 `gh` 访问
+PR 或 API 时单独运行 `gh auth login`。
+
+用 `~/scc` 作为工作区时，把 `~/scc/*` 加入 `~/.config/envup/project-dirs`，
+`ts` 和 tmux 的 `Ctrl-a`、`f` 就能找到下面的项目。文件每行写一个目录模式。
 
 ## 日常入口
 
