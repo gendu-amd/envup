@@ -306,7 +306,8 @@ pre_install() { touch "$HOME/install-ran"; }'
     # nvim on a machine with no git: the editor and its config are installed and
     # working, only the plugin set is short. Calling that a failure made a whole
     # profile exit 1 over something the user may not even care about.
-    mk_meta half 'VERIFY_BIN="sh"'
+    # Ubuntu's sh (dash) rejects --version before the hook can run.
+    mk_meta half 'VERIFY_BIN="bash"'
     mk_hooks half 'post_install() {
     _ENG_HOOK_REASON="the optional half is missing"
     return "$ENVUP_RC_DEGRADED"
