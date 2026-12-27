@@ -5,6 +5,7 @@
 # plugins — worth failing on.
 
 pre_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     local -a dirs=(); local p
     for p in "${TMUX_PLUGINS[@]}"; do
         dirs+=("$ENVUP_HOME/modules/tmux/files/plugins/${p%%/*}")
@@ -13,6 +14,7 @@ pre_install() {
 }
 
 post_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     log_hint "reload: tmux source ~/.tmux.conf (or restart the server)"
     log_hint "jump to a project: prefix f  (or 'ts' from the shell)"
     log_hint "remote clipboard: allow OSC 52 writes in your local terminal, then just yank"

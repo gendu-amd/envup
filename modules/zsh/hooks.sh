@@ -36,6 +36,7 @@ _zsh_omz() {
 }
 
 pre_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     _zsh_omz || return 1
 
     local -a dirs=(); local e
@@ -81,6 +82,7 @@ SHIM
 }
 
 post_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     _zsh_make_default || return 1
     log_hint "open a new terminal (or 'exec zsh') to load the config"
     log_hint "'envup <Tab>' completes — make sure ~/.local/bin is on PATH"
@@ -88,6 +90,7 @@ post_install() {
 }
 
 post_uninstall() {
+    [[ "${scope:-both}" == tools ]] && return 0
     block_del "$HOME/.bashrc" zsh-default || return 1
     log_info "removed the bash->zsh shim from ~/.bashrc (the login shell is left as-is)"
     log_info "the zsh package and Oh-My-Zsh are kept"

@@ -19,7 +19,6 @@ _doctor_relink() { ( _engine_load "$1" >/dev/null && _engine_hook prepare_config
 # ---- the environment around envup ----------------------------------------
 _doctor_env() {
     log_step "environment"
-    : # No network probes during local diagnostics.
     log_info "$(caps_summary)"
 
     # Every root-free install lands in ENVUP_LOCAL_BIN. If it is not on PATH the
@@ -68,13 +67,15 @@ _doctor_repo() {
         local -a empty=(); local p
         while IFS= read -r p; do
             p="${p#*.path }"
+            local module="${p#modules/}"; module="${module%%/*}"
+            [[ "$(manifest_get "$module" scope)" == both ]] || continue
             [[ -n "$p" ]] || continue
             [[ -n "$(ls -A "$ENVUP_HOME/$p" 2>/dev/null)" ]] || empty+=("$p")
         done < <(git -C "$ENVUP_HOME" config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null)
         if (( ${#empty[@]} )); then
             _doc_issue "${#empty[@]} submodule(s) not checked out: ${empty[*]}"
             if (( fix )); then
-                if ! net_run "git submodule" -- git -C "$ENVUP_HOME" submodule update --init --recursive; then
+                if ! net_run "git submodule" -- git -C "$ENVUP_HOME" submodule update --init --recursive -- "${empty[@]}"; then
                     _doc_issue "submodule checkout failed"
                     _DOC_FIX_FAILURES=$((_DOC_FIX_FAILURES + 1))
                 fi

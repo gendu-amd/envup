@@ -112,8 +112,8 @@ upgrade_source() {
     local ref="${1:-}"
 
     if [[ "${ENVUP_DRY_RUN:-0}" == 1 ]]; then
-        if [[ -n "$ref" ]]; then log_info "[dry-run] would: git fetch --tags && git checkout $ref (+submodules)"
-        else log_info "[dry-run] would: git pull --ff-only --recurse-submodules"; fi
+        if [[ -n "$ref" ]]; then log_info "[dry-run] would: git fetch --tags && git checkout $ref"
+        else log_info "[dry-run] would: git pull --ff-only --no-recurse-submodules"; fi
         return 0
     fi
 
@@ -125,7 +125,7 @@ upgrade_source() {
     local before; before="$(git -C "$ENVUP_HOME" rev-parse HEAD)" || return 1
 
     if [[ -n "$ref" ]]; then
-        if ! ( cd "$ENVUP_HOME" && net_run "git fetch" -- git fetch --tags --recurse-submodules ); then
+        if ! ( cd "$ENVUP_HOME" && net_run "git fetch" -- git fetch --tags --no-recurse-submodules ); then
             log_error "fetch for '$ref' failed"
             _upgrade_source_result "$before"; return 1
         fi
@@ -137,10 +137,7 @@ upgrade_source() {
             }
             _upgrade_source_result "$before"; return 1
         fi
-        if ! ( cd "$ENVUP_HOME" && net_run "git submodule update" -- git submodule update --init --recursive ); then
-            log_error "submodule update for '$ref' failed"
-            _upgrade_source_result "$before"; return 1
-        fi
+        # Installation hooks update only their own selected submodules.
         _upgrade_source_result "$before" success; return 0
     fi
 
@@ -148,7 +145,7 @@ upgrade_source() {
     # network timeout finding out.
     [[ -n "$(_upgrade_branch)" ]] || { _upgrade_detached_note; return 1; }
 
-    if ( cd "$ENVUP_HOME" && net_run "git pull" -- git pull --ff-only --recurse-submodules ); then
+    if ( cd "$ENVUP_HOME" && net_run "git pull" -- git pull --ff-only --no-recurse-submodules ); then
         _upgrade_source_result "$before" success; return 0
     fi
     log_error "git pull failed"

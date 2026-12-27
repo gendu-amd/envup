@@ -235,7 +235,7 @@ submodule_ensure() {
     if offline_requested; then
         log_info "[$mod] offline: checking locally available plugins"
     else
-        ( cd "$ENVUP_HOME" && net_run "$mod submodules" -- git submodule update --init --recursive --quiet ) \
+        ( cd "$ENVUP_HOME" && net_run "$mod submodules" -- git submodule update --init --recursive --quiet -- "$@" ) \
             || log_warn "[$mod] submodule update failed; verifying plugin contents"
     fi
     local d miss=()

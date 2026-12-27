@@ -23,10 +23,10 @@ post_install() {
     fi
 
     mkdir -p "$ENVUP_LOCAL_BIN" || return 1
-    ln -sf "$real" "$_BAT_SHIM" || {
-        log_warn "[bat] could not create $_BAT_SHIM — use 'batcat' on this machine"
-        return 0
-    }
+    if [[ -e "$_BAT_SHIM" || -L "$_BAT_SHIM" ]] || ! ln -s "$real" "$_BAT_SHIM"; then
+        log_error "cannot expose bat: $_BAT_SHIM already exists or is unwritable"
+        return 1
+    fi
     log_success "[bat] this distro calls it batcat; linked $_BAT_SHIM -> $real"
 }
 

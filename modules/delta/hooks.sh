@@ -2,8 +2,9 @@
 # Refresh git's generated pager config after delta becomes available.
 
 post_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     # A standalone tool install must not change an unrelated Git configuration.
-    if ! manifest_has git || ! paths_same "$HOME/.gitconfig" "$ENVUP_HOME/modules/git/files/.gitconfig"; then
+    if [[ "$(manifest_get git scope)" == tools ]] || ! manifest_has git || ! paths_same "$HOME/.gitconfig" "$ENVUP_HOME/modules/git/files/.gitconfig"; then
         log_info "[delta] git config is not managed here; keeping existing pager settings"
         return 0
     fi

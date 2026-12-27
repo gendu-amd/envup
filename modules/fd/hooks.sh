@@ -22,10 +22,10 @@ post_install() {
     fi
 
     mkdir -p "$ENVUP_LOCAL_BIN" || return 1
-    ln -sf "$real" "$_FD_SHIM" || {
-        log_warn "[fd] could not create $_FD_SHIM — use 'fdfind' on this machine"
-        return 0
-    }
+    if [[ -e "$_FD_SHIM" || -L "$_FD_SHIM" ]] || ! ln -s "$real" "$_FD_SHIM"; then
+        log_error "cannot expose fd: $_FD_SHIM already exists or is unwritable"
+        return 1
+    fi
     log_success "[fd] this distro calls it fdfind; linked $_FD_SHIM -> $real"
 }
 

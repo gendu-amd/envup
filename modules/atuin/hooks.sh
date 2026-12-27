@@ -2,6 +2,7 @@
 # atuin hooks: seed the new history DB from whatever history already exists.
 
 post_install() {
+    [[ "${scope:-both}" != both ]] && return 0
     local bin
     bin="$(bin_path atuin)" || return 0     # degraded: nothing to import into
 
@@ -26,6 +27,7 @@ post_install() {
 }
 
 post_uninstall() {
+    [[ "${scope:-both}" == tools ]] && return 0
     [[ -d "$HOME/.atuin" ]] && log_info "atuin dir kept at ~/.atuin — remove it yourself if you want: rm -rf ~/.atuin"
     log_info "atuin history DB kept at ~/.local/share/atuin/ — that is your shell history"
     return 0

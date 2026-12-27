@@ -229,19 +229,16 @@ push_upstream() {
     [[ "$output" == *'source HEAD unchanged'* ]]
 }
 
-@test "a submodule error after checkout reports the actual changed revision" {
+@test "source checkout leaves submodules to the selected installation hooks" {
     push_upstream '# v2'
     upgrade_source
     net_run() {
         local desc="$1"; shift 2
-        [[ "$desc" != 'git submodule update' ]] || return 42
+        [[ "$desc" != 'git submodule update' ]] || { touch "$HOME/unrequested"; return 42; }
         "$@"
     }
-    run upgrade_source v1
-    [ "$status" -eq 1 ]
-    [[ "$output" == *"submodule update for 'v1' failed"* ]]
-    [[ "$output" == *'source HEAD changed:'* ]]
-    [[ "$output" != *'source NOT updated'* && "$output" != *'no tag or branch'* ]]
+    upgrade_source v1
+    [ ! -e "$HOME/unrequested" ]
     [ "$(cat "$ENVUP_HOME/modules/zsh/files/.zshrc")" = '# v1' ]
 }
 

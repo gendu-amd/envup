@@ -53,3 +53,55 @@ teardown() { common_teardown; }
     [ "$status" -ne 0 ]
     [ ! -e "$ENVUP_MANIFEST" ]
 }
+
+@test "mixed scope maintenance never provisions, imports history or adds shell config" {
+    echo history > "$HOME/.zsh_history"
+    for name in zsh atuin delta; do
+        stub_bin "$name" <<'SH'
+#!/bin/sh
+if [ "$1" = --version ]; then echo "tool 1.0"; exit; fi
+echo "$*" >> "$HOME/calls"; exit 1
+SH
+    done
+    for name in curl wget brew sudo chsh; do
+        stub_bin "$name" <<'SH'
+#!/bin/sh
+echo "$0" >> "$HOME/calls"; exit 1
+SH
+    done
+    export REAL_GIT="$(command -v git)"
+    stub_bin git <<'SH'
+#!/bin/sh
+case " $* " in
+  *" pull "*) exit 0 ;;
+  *" submodule "*|*" clone "*|*" fetch "*) echo "$*" >> "$HOME/calls"; exit 1 ;;
+  *) exec "$REAL_GIT" "$@" ;;
+esac
+SH
+    export ENVUP_NET=direct
+    "$cli" install git zsh atuin delta --tools-only
+    "$cli" install nvim jq lazygit --config-only
+    [ "$(manifest_get git scope)" = tools ]
+    ! manifest_has jq
+    rm "$XDG_CONFIG_HOME/nvim/init.lua"
+    "$cli" doctor --fix
+    [ -L "$XDG_CONFIG_HOME/nvim/init.lua" ]
+    "$cli" upgrade
+    [ "$(manifest_get nvim scope)" = config ]
+    [ ! -e "$HOME/.gitconfig" ]
+    [ ! -e "$HOME/.bashrc" ]
+    [ ! -e "$HOME/.zshrc" ]
+    [ ! -e "$HOME/headless" ]
+    [ ! -e "$HOME/calls" ]
+}
+
+@test "config-only still deploys when the tool is unusable" {
+    stub_bin nvim <<'SH'
+#!/bin/sh
+exit 1
+SH
+    "$cli" install --config-only nvim
+    [ -L "$XDG_CONFIG_HOME/nvim/init.lua" ]
+    [ "$(manifest_get nvim state)" = degraded ]
+    [ "$(manifest_get nvim scope)" = config ]
+}
