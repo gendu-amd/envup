@@ -89,16 +89,31 @@ post_install() {
     fi
     [[ -e "$cfg" || -L "$cfg" ]] && return 0
 
-    cat > "$cfg" <<EOF || return 1
-# Per-machine git identity — NOT in the repo. Loaded last via [include].
-[user]
-    name  = ${_GIT_CARRY_NAME:-YOUR NAME}
-    email = ${_GIT_CARRY_MAIL:-your.email@example.com}
+    local tmp
+    tmp="$(mktemp "$cfg.XXXXXX")" || return 1
+    # Git escapes special characters. Never supply an example as a real identity.
+    if ! cat > "$tmp" <<'EOF'
+# Private Git identity. Set any missing fields before committing.
+# [user]
+#     name = Your Name
+#     email = you@example.com
 EOF
-    if [[ -n "$_GIT_CARRY_NAME" && -n "$_GIT_CARRY_MAIL" ]]; then
+    then
+        rm -f "$tmp"; return 1
+    fi
+    if [[ -n "${_GIT_CARRY_NAME:-}" ]]; then
+        git config --file "$tmp" user.name "$_GIT_CARRY_NAME" || { rm -f "$tmp"; return 1; }
+    fi
+    if [[ -n "${_GIT_CARRY_MAIL:-}" ]]; then
+        git config --file "$tmp" user.email "$_GIT_CARRY_MAIL" || { rm -f "$tmp"; return 1; }
+    fi
+    # Never overwrite a private override created by a concurrent installation.
+    ln "$tmp" "$cfg" || { rm -f "$tmp"; return 1; }
+    rm -f "$tmp"
+    if [[ -n "${_GIT_CARRY_NAME:-}" && -n "${_GIT_CARRY_MAIL:-}" ]]; then
         log_success "created $cfg (kept the identity this machine already had)"
     else
-        log_warn "created $cfg — set a real name/email or 'git commit' will refuse to run"
+        log_warn "created $cfg — configure your missing Git identity before committing"
         log_hint "edit it: \$EDITOR $cfg"
     fi
 }

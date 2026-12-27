@@ -145,6 +145,16 @@ _doctor_modules() {
             degraded) _doc_note "[$m] $(health_field "$probe" check 3)" ;;
             broken|unknown) _doc_issue "[$m] $(health_field "$probe" check 3)" ;;
         esac
+        if [[ "$m" == git && "$state" == ok ]]; then
+            local key value
+            for key in name email; do
+                value="$(git config --global --includes --get "user.$key" 2>/dev/null)" || value=""
+                case "$value" in
+                    ""|"YOUR NAME"|your.email@example.com)
+                        _doc_note "[git] check user.$key in $HOME/.gitconfig.local before committing" ;;
+                esac
+            done
+        fi
         last="$(manifest_install_get "$m" all)"
         case "$(health_field "$last" state)" in
             failed|running|degraded)

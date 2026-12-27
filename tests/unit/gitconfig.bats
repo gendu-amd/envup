@@ -421,3 +421,23 @@ EOF
     [ "$status" -eq 1 ]
     [ ! -e "$HOME/.gitconfig.local" ]
 }
+
+@test "shared Git defaults retain ownership checks and never invent an identity" {
+    export GIT_CONFIG_NOSYSTEM=1
+    ln -s "$GITCFG" "$HOME/.gitconfig"
+    post_install
+    run git config --global --includes --get-all safe.directory
+    [ "$status" -eq 1 ]
+    run git config --global --includes --get user.name
+    [ "$status" -eq 1 ]
+    run git config --global --includes --get user.email
+    [ "$status" -eq 1 ]
+}
+
+@test "carry only existing Git identity fields using Git quoting" {
+    _GIT_CARRY_NAME='Example #1 "Local"'
+    post_install
+    [ "$(git config --file "$HOME/.gitconfig.local" user.name)" = "$_GIT_CARRY_NAME" ]
+    run git config --file "$HOME/.gitconfig.local" user.email
+    [ "$status" -eq 1 ]
+}

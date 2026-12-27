@@ -93,12 +93,9 @@
     changed = yellow
     untracked = red
 
-# Trust any directory. Convenient inside Docker / shared hosts where the
-# repo is owned by a different uid than the running user, which would
-# otherwise trigger "dubious ownership". Per-user safe.directory entries
-# (more restrictive) belong in ~/.gitconfig.local.
-[safe]
-    directory = *
+# Keep Git's ownership checks. Add trusted paths only in a private override.
+[user]
+    useConfigOnly = true
 
 # Three layers on top of the shared config above, weakest first — git applies
 # includes in order, so the last one to set a key wins.
