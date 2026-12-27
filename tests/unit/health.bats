@@ -307,6 +307,7 @@ git_repo() {
 }
 
 @test "tmux reports incomplete plugin checkouts without starting the server" {
+    source "$REPO_ROOT/modules/tmux/meta.sh"
     source "$REPO_ROOT/modules/tmux/hooks.sh"
     run check_health
     [ "$status" -eq 70 ]

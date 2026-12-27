@@ -15,11 +15,17 @@ PROVIDERS=(system manual)
 MANUAL_HINT="ask an admin for the 'tmux' package — envup will link ~/.tmux.conf regardless"
 
 # Keep in sync with @plugin entries in files/.tmux.conf.
-TMUX_PLUGINS=(tpm tmux-sensible tmux-resurrect tmux-continuum vim-tmux-navigator)
+TMUX_PLUGINS=(
+    tpm/tpm
+    tmux-sensible/sensible.tmux
+    tmux-resurrect/resurrect.tmux
+    tmux-continuum/continuum.tmux
+    vim-tmux-navigator/vim-tmux-navigator.tmux
+)
 
 LINKS=("modules/tmux/files/.tmux.conf:$HOME/.tmux.conf")
 for _p in "${TMUX_PLUGINS[@]}"; do
-    LINKS+=("modules/tmux/files/plugins/$_p:$HOME/.tmux/plugins/$_p")
+    LINKS+=("modules/tmux/files/plugins/${_p%%/*}:$HOME/.tmux/plugins/${_p%%/*}")
 done
 unset _p
 

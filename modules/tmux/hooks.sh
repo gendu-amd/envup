@@ -7,7 +7,7 @@
 pre_install() {
     local -a dirs=(); local p
     for p in "${TMUX_PLUGINS[@]}"; do
-        dirs+=("$ENVUP_HOME/modules/tmux/files/plugins/$p")
+        dirs+=("$ENVUP_HOME/modules/tmux/files/plugins/${p%%/*}")
     done
     submodule_ensure tmux "${dirs[@]}"
 }
@@ -23,8 +23,7 @@ post_install() {
 check_health() {
     local entry
     local -a missing=()
-    for entry in tpm/tpm tmux-sensible/sensible.tmux tmux-resurrect/resurrect.tmux \
-                 tmux-continuum/continuum.tmux vim-tmux-navigator/vim-tmux-navigator.tmux; do
+    for entry in "${TMUX_PLUGINS[@]}"; do
         [[ -x "$HOME/.tmux/plugins/$entry" ]] || missing+=("${entry%%/*}")
     done
     (( ${#missing[@]} )) || return 0
