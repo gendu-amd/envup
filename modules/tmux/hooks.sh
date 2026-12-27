@@ -19,3 +19,15 @@ post_install() {
     log_hint "per-machine config: modules/tmux/files/hosts/$ENVUP_HOST.conf (committed) or ~/.tmux.local (private)"
     return 0
 }
+
+check_health() {
+    local entry
+    local -a missing=()
+    for entry in tpm/tpm tmux-sensible/sensible.tmux tmux-resurrect/resurrect.tmux \
+                 tmux-continuum/continuum.tmux vim-tmux-navigator/vim-tmux-navigator.tmux; do
+        [[ -x "$HOME/.tmux/plugins/$entry" ]] || missing+=("${entry%%/*}")
+    done
+    (( ${#missing[@]} )) || return 0
+    echo "missing or non-executable tmux plugins: ${missing[*]}"
+    return "$ENVUP_RC_DEGRADED"
+}

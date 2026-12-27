@@ -94,3 +94,18 @@ post_uninstall() {
     log_info "backups, if any: $HOME/.dotfiles_backup/"
     return 0
 }
+
+# Report missing components without sourcing framework or user startup files.
+check_health() {
+    local root="$HOME/.oh-my-zsh" plugin
+    local -a missing=()
+    [[ -r "$root/oh-my-zsh.sh" ]] || missing+=("Oh My Zsh")
+    [[ -r "$root/plugins/vi-mode/vi-mode.plugin.zsh" ]] || missing+=(vi-mode)
+    [[ -r "$root/custom/themes/powerlevel10k/powerlevel10k.zsh-theme" ]] || missing+=(powerlevel10k)
+    for plugin in zsh-completions fzf-tab zsh-autosuggestions zsh-syntax-highlighting; do
+        [[ -r "$root/custom/plugins/$plugin/$plugin.plugin.zsh" ]] || missing+=("$plugin")
+    done
+    (( ${#missing[@]} )) || return 0
+    echo "missing shell components: ${missing[*]}"
+    return "$ENVUP_RC_DEGRADED"
+}

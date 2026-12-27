@@ -289,3 +289,26 @@ git_repo() {
     run health_drift
     [[ "$output" == *"modules/zsh/files/.zshrc"* ]]
 }
+
+@test "offline Zsh health reports missing framework and plugins without loading user settings" {
+    source "$REPO_ROOT/modules/zsh/meta.sh"
+    source "$REPO_ROOT/modules/zsh/hooks.sh"
+    export ENVUP_OFFLINE=1
+    run check_health
+    [ "$status" -eq 70 ]
+    [[ "$output" == *"Oh My Zsh"* ]]
+    mkdir -p "$HOME/.oh-my-zsh/plugins/vi-mode"
+    echo 'touch "$HOME/sourced"' > "$HOME/.oh-my-zsh/oh-my-zsh.sh"
+    touch "$HOME/.oh-my-zsh/plugins/vi-mode/vi-mode.plugin.zsh"
+    run check_health
+    [ "$status" -eq 70 ]
+    [[ "$output" == *"powerlevel10k"* ]]
+    [ ! -e "$HOME/sourced" ]
+}
+
+@test "tmux reports incomplete plugin checkouts without starting the server" {
+    source "$REPO_ROOT/modules/tmux/hooks.sh"
+    run check_health
+    [ "$status" -eq 70 ]
+    [[ "$output" == *"tpm"* && "$output" == *"resurrect"* ]]
+}
