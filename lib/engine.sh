@@ -232,7 +232,6 @@ _engine_install() {
         return "$ENVUP_RC_SKIPPED"
     fi
 
-    _engine_install_note "$mod" running pre_install "" || return 1
     [[ "$scope" == config ]] || _engine_hook prepare_tool || return 1
 
     _engine_install_note "$mod" running tool "" || return 1
@@ -244,6 +243,7 @@ _engine_install() {
     fi
     (( tool != 0 )) && { _engine_install_failure "$mod" tool "$_ENG_REASON"; return 1; }
     log_info "[$mod] tool: $_ENG_REASON"
+    _engine_install_note "$mod" running pre_install "" || return 1
     [[ "$scope" == tools ]] || _engine_hook prepare_config || { _engine_install_failure "$mod" pre_install "configuration preparation failed"; return 1; }
     _engine_hook pre_install || { _engine_install_failure "$mod" pre_install "pre_install failed"; return 1; }
 

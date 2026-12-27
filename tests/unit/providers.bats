@@ -172,15 +172,15 @@ EOF
     source "$REPO_ROOT/modules/nvim/hooks.sh"
 
     ENVUP_LIBC=glibc-2.32 GH_TAG=""
-    pre_install
+    prepare_tool
     [ "$GH_TAG" = v0.10.4 ]
 
     ENVUP_LIBC=glibc-2.34 GH_TAG=""
-    pre_install
+    prepare_tool
     [ -z "$GH_TAG" ]
 
     ENVUP_LIBC=darwin GH_TAG=""
-    pre_install
+    prepare_tool
     [ -z "$GH_TAG" ]
 }
 

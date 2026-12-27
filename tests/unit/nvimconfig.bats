@@ -980,7 +980,7 @@ EOF
     cp "$(INIT)" "$ENVUP_HOME/modules/nvim/files/init.lua"
     cp "$(NV lazy-lock.json)" "$ENVUP_HOME/modules/nvim/files/lazy-lock.json"
     mkdir -p "$ENVUP_HOME/modules/nvim/files/hosts"
-    isolate_path nvim
+    isolate_path nvim cksum tar
     rm "$STUB_BIN/git" "$TEST_TMP/isolated-bin/git"
     ! command -v git
     run "$ENVUP_HOME/envup" install nvim
