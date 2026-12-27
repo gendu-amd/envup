@@ -235,7 +235,8 @@ _ghr_place_tree() {
     # Archives normally hold a single top directory; use it if so.
     root="$d"
     sub="$(find "$d" -mindepth 1 -maxdepth 1 -print 2>/dev/null)"
-    [[ "$(wc -l <<<"$sub")" == 1 && -d "$sub" ]] && root="$sub"
+    # A bare bin/ is already a prefix. BSD wc pads counts with spaces.
+    [[ ! -d "$d/bin" && "$sub" != *$'\n'* && -d "$sub" ]] && root="$sub"
 
     local dest txn new f b l
     local -a bins=() moves=()

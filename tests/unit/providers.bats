@@ -330,6 +330,13 @@ mk_release() {
     [ -L "$ENVUP_LOCAL_BIN/nvim" ]
 }
 
+@test "_ghr_place_tree accepts a prefix containing only bin/" {
+    mk_release "$TEST_TMP/x" nvim
+    run _ghr_place_tree "$TEST_TMP/x/pkg"
+    [ "$status" -eq 0 ]
+    [ -x "$ENVUP_LOCAL_BIN/nvim" ]
+}
+
 @test "_ghr_place_tree works under the install worker's nounset mode" {
     mk_release "$TEST_TMP/x" nvim
     run place_tree_nounset "$TEST_TMP/x"
