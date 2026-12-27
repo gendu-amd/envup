@@ -151,3 +151,15 @@ EOF
     cmp "$index" "$TEST_TMP/before"
     "$REPO_ROOT/envup" clangd status "$PROJECT"
 }
+
+@test "clangd translates complete mount paths in arguments and command without replacing macros or siblings" {
+    printf '/work/tool\t/host/toolchain\n/work\t/host/src tree\n' > "$TEST_TMP/maps"
+    cat > "$TEST_TMP/in.json" <<'JSON'
+[{"file":"/work/main.cc","directory":"/work","arguments":["/work/tool/cc","-I/work/include","-I/workspace/inc","-DNAME=/work/name","--sysroot=/work/tool/sdk","/tmp/work/file"],"command":"cc -I/work/inc -I/workspace/inc -DROOT=/work/root -isystem /work/tool/sdk -c \"/work/my file.cc\""}]
+JSON
+    nvim --clean --headless -l "$REPO_ROOT/scripts/clangd-cdb.lua" "$TEST_TMP/in.json" "$TEST_TMP/out.json" "$TEST_TMP/maps"
+    jq -e '.[0] | .directory == "/host/src tree" and .file == "/host/src tree/main.cc" and
+        .arguments == ["/host/toolchain/cc","-I/host/src tree/include","-I/workspace/inc","-DNAME=/work/name","--sysroot=/host/toolchain/sdk","/tmp/work/file"] and
+        (.command | contains("-I/workspace/inc -DROOT=/work/root -isystem /host/toolchain/sdk")) and
+        (.command | contains("\"/host/src tree/my file.cc\""))' "$TEST_TMP/out.json"
+}
