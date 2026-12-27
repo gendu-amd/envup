@@ -346,3 +346,17 @@ EOF
     ! grep -nE '^[^ #}]*\$\(win_user' "$f"
     grep -q 'cache' "$f"
 }
+
+@test "macOS platform setup keeps the selected tool directory ahead of brew" {
+    zsh_home
+    mkdir -p "$ZHOME/tool path"
+    run env -i HOME="$ZHOME" ENVUP_LOCAL_BIN="$ZHOME/tool path" PATH=/usr/bin:/bin zsh -f -c '
+        source "$HOME/.zshenv"
+        source "$HOME/.zshrc.d/10-path.zsh"
+        path_prepend /usr/bin
+        uname() { if [[ $1 == -s ]]; then echo Darwin; else command uname "$@"; fi }
+        source "$HOME/.zshrc.d/20-platform.zsh"
+        print -r -- "$path[1]"'
+    [ "$status" -eq 0 ]
+    [ "$output" = "$ZHOME/tool path" ]
+}

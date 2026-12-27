@@ -46,5 +46,11 @@ export ENVUP_HOST="${ENVUP_HOST%%.*}"
 _platform_config="${HOME}/.zshrc.d/platform/${ENVUP_PLATFORM}.zsh"
 [[ -f "$_platform_config" ]] && source "$_platform_config"
 
+# brew shellenv prepends its bin directories. Restore .zshenv's priority
+# before tool integrations resolve commands in an interactive shell.
+if [[ "$ENVUP_PLATFORM" == macos ]]; then
+    path_prepend "$HOME/.local/bin" "${ENVUP_LOCAL_BIN:-$HOME/.local/envup/hosts/$ENVUP_HOST/bin}"
+fi
+
 unfunction _detect_platform 2>/dev/null
 unset _platform_config

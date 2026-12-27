@@ -163,3 +163,15 @@ JSON
         (.command | contains("-I/workspace/inc -DROOT=/work/root -isystem /host/toolchain/sdk")) and
         (.command | contains("\"/host/src tree/my file.cc\""))' "$TEST_TMP/out.json"
 }
+
+@test "clangd status keeps source and timestamp aligned without a mapped compiler" {
+    echo 'CMAKE_HOME_DIRECTORY:INTERNAL=/mnt/workspace/user' > "$PROJECT/build/CMakeCache.txt"
+    "$REPO_ROOT/envup" clangd sync "$PROJECT"
+    run "$REPO_ROOT/envup" clangd status "$PROJECT"
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"task-one"* && "$output" != *"Trusted drivers"* ]]
+    rm "$PROJECT/build/compile_commands.json"
+    run "$REPO_ROOT/envup" clangd status "$PROJECT"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"source database is missing"* ]]
+}

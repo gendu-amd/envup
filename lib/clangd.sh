@@ -278,9 +278,11 @@ _clangd_status() {
         log_hint "run: envup clangd sync"
         return 1
     }
-    IFS=$'\t' read -r _ database drivers id name source recorded_mtime <<<"$record"
+    # IFS collapses adjacent tabs. An empty driver field must not shift the
+    # container name, source file and timestamp into earlier columns.
+    IFS=$'\034' read -r _ database drivers id name source recorded_mtime <<<"${record//$'\t'/$'\034'}"
     [[ -r "$database" ]] || { log_error "cached database is missing: $database"; return 1; }
-    log_success "clangd database ready for $root"
+    [[ -r "$source" ]] || { log_error "source database is missing: $source"; return 1; }
     log_info "Host database: $database"
     log_info "Source database: $source"
     log_info "Docker environment: $name (${id:0:12})"
@@ -291,6 +293,7 @@ _clangd_status() {
         log_hint "refresh it with: envup clangd sync${name:+ --container $name}"
         return 1
     fi
+    log_success "clangd database ready for $root"
 }
 
 _clangd_clean() {
